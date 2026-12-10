@@ -79,7 +79,7 @@ export default function ShoppingScreen() {
 }
 
 const styles = StyleSheet.create({
-  budgetCard: { gap: 12 },
+  budgetCard: { gap: 12, backgroundColor: "rgba(15, 25, 20, 0.78)", borderColor: "rgba(48, 209, 88, 0.24)", shadowColor: C.green, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
   budgetTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   metricLabel: { color: C.muted, fontSize: 11 },
   budgetValue: { color: C.text, fontSize: 23, fontWeight: "700", letterSpacing: -0.5, marginTop: 4 },
@@ -87,13 +87,13 @@ const styles = StyleSheet.create({
   rightMetric: { alignItems: "flex-end" },
   budgetBottom: { flexDirection: "row", justifyContent: "space-between" },
   smallStat: { color: C.muted, fontSize: 11 },
-  scaleCard: { padding: 12 },
+  scaleCard: { padding: 12, backgroundColor: "rgba(22, 25, 34, 0.76)", borderColor: "rgba(190, 205, 230, 0.18)" },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   sectionSmall: { color: C.text, fontWeight: "600", fontSize: 12 },
   scaleRow: { flexDirection: "row", gap: 6 },
   scaleChip: { minHeight: 32, paddingHorizontal: 10 },
   addWrap: { flexDirection: "row", gap: 8 },
-  input: { flex: 1, minHeight: 48, backgroundColor: C.surface2, color: C.text, borderRadius: 15, paddingHorizontal: 14, borderWidth: 1, borderColor: C.outline, fontSize: 14 },
+  input: { flex: 1, minHeight: 48, backgroundColor: "rgba(24, 28, 37, 0.76)", color: C.text, borderRadius: 15, paddingHorizontal: 14, borderWidth: 1, borderColor: C.outline, fontSize: 14 },
   addButton: { width: 48, height: 48, borderRadius: 15, backgroundColor: C.green, alignItems: "center", justifyContent: "center" },
   categoryPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   categoryChip: { minHeight: 31, paddingHorizontal: 10 },
@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   itemCount: { color: C.green, backgroundColor: "#10251A", borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "700" },
   group: { gap: 8 },
   groupTitle: { color: C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5, paddingHorizontal: 2 },
-  groupCard: { gap: 0, paddingVertical: 2 },
+  groupCard: { gap: 0, paddingVertical: 2, backgroundColor: "rgba(18, 21, 29, 0.78)", borderColor: "rgba(190, 205, 230, 0.18)" },
   itemRow: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 11 },
   checkbox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: C.outline2, alignItems: "center", justifyContent: "center" },
   checkboxChecked: { backgroundColor: C.green, borderColor: C.green },
