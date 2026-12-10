@@ -1,0 +1,31 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
+
+import { useSalud } from "@/components/salud/provider";
+import { BrandHeader, Button, C, Card, IconTile, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+import { FOODS } from "@/lib/salud/data";
+
+export default function FoodDetailScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string }>();
+  const { state, t, addToList } = useSalud();
+  const food = FOODS.find((item) => item.id === params.id) ?? FOODS[0];
+  const category: "dairy" | "proteins" | "staples" = food.id === "greek-yogurt" ? "dairy" : food.id === "lentils" ? "proteins" : "staples";
+  const status = food.status === "reference" ? t("verified") : food.status === "estimated" ? t("statusEstimated") : t("statusUnavailable");
+  return (
+    <Page>
+      <BrandHeader onBack={() => router.back()} />
+      <View style={styles.hero}><View style={styles.foodIcon}><Text style={styles.emoji}>{food.emoji}</Text></View><PageTitle title={state.language === "es" ? food.title : food.titleEn} eyebrow={t("demoBadge")} subtitle={state.language === "es" ? food.category : food.categoryEn} /></View>
+      <Card style={styles.infoCard}><View style={styles.statusRow}><Ionicons name="information-circle-outline" size={17} color={C.blue} /><Text style={styles.statusText}>{status}</Text></View><Text style={styles.body}>{state.language === "es" ? food.note : food.noteEn} {t("foodDetailBody")}</Text><Text style={styles.dataLabel}>{state.language === "es" ? "Datos nutricionales detallados" : "Detailed nutrition facts"}</Text><Text style={styles.dataUnavailable}>{state.language === "es" ? "No incluidos en esta demo. Consulta la etiqueta y la fuente vigente." : "Not included in this demo. Check the package and a current source."}</Text></Card>
+      <View style={styles.block}><SectionTitle title={t("comparisonTitle")} /><Card><Text style={styles.body}>{t("comparisonBody")}</Text><View style={styles.contextRows}><View style={styles.contextRow}><IconTile icon="people-outline" size={34} color={C.blue} background="#13212A" /><Text style={styles.contextText}>{state.profile.familySize} · {t("people")}</Text></View><View style={styles.contextRow}><IconTile icon="wallet-outline" size={34} color={C.green} background="#10251A" /><Text style={styles.contextText}>{state.language === "es" ? "El precio cambia según tienda y región." : "Price varies by store and region."}</Text></View></View></Card></View>
+      {state.profile.members.some((member) => member.allergies.length > 0) ? <Notice body={t("allergyWarning")} tone="red" icon="warning-outline" /> : <Notice body={state.language === "es" ? "Las alergias confirmadas se gestionan en Perfil y nunca se infieren automáticamente." : "Confirmed allergies are managed in Profile and are never inferred automatically."} tone="blue" icon="shield-checkmark-outline" />}
+      <Button title={state.language === "es" ? "Añadir a mi lista" : "Add to my list"} icon="add" onPress={() => { addToList([{ name: food.title, category, source: "manual" }]); router.push("/(tabs)/shopping" as never); }} />
+      <Button title={t("compare")} icon="git-compare-outline" variant="secondary" onPress={() => router.push("/comparison")} />
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { gap: 13 }, foodIcon: { width: 70, height: 70, borderRadius: 23, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.outline }, emoji: { fontSize: 38 }, infoCard: { gap: 10 }, statusRow: { flexDirection: "row", alignItems: "center", gap: 7 }, statusText: { color: C.blue, fontWeight: "700", fontSize: 12 }, body: { color: C.muted, fontSize: 13, lineHeight: 20 }, dataLabel: { color: C.text, fontWeight: "700", fontSize: 12, marginTop: 4 }, dataUnavailable: { color: C.muted, fontSize: 11, lineHeight: 17, backgroundColor: C.surface2, padding: 11, borderRadius: 12 }, block: { gap: 10 }, contextRows: { gap: 10, marginTop: 4 }, contextRow: { flexDirection: "row", alignItems: "center", gap: 9 }, contextText: { color: C.muted, fontSize: 11, flex: 1 },
+});

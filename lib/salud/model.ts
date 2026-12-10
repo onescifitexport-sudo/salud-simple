@@ -1,0 +1,116 @@
+export type Language = "es" | "en";
+export type PortionScale = 1 | 2 | 4;
+export type GroceryCategory = "produce" | "proteins" | "dairy" | "staples" | "other";
+export type RestQuality = "tired" | "good";
+export type HabitId = "walk" | "veggies" | "water" | "sleep";
+
+export interface FamilyMember {
+  id: string;
+  name: string;
+  allergies: string[];
+  preferences: string[];
+}
+
+export interface Profile {
+  name: string;
+  city: string;
+  familySize: number;
+  budget: number;
+  members: FamilyMember[];
+  useFamilyContext: boolean;
+}
+
+export interface GroceryItem {
+  id: string;
+  name: string;
+  category: GroceryCategory;
+  quantity: number;
+  checked: boolean;
+  source: "menu" | "manual" | "demo";
+  sampleEstimate?: number;
+}
+
+export interface NewGroceryItem {
+  name: string;
+  category: GroceryCategory;
+  quantity?: number;
+  source?: "menu" | "manual";
+  sampleEstimate?: number;
+}
+
+export interface CheckIn {
+  date: string;
+  energy: number;
+  water: number;
+  rest: RestQuality;
+  habits: HabitId[];
+  savedAt: string;
+}
+
+export interface SaludState {
+  language: Language;
+  scale: PortionScale;
+  profile: Profile;
+  list: GroceryItem[];
+  checkIn: CheckIn | null;
+  lastListUndo: GroceryItem[] | null;
+}
+
+export const STORAGE_KEY = "salud-simple-local-v1";
+
+export const DEFAULT_STATE: SaludState = {
+  language: "es",
+  scale: 2,
+  profile: {
+    name: "Sofía",
+    city: "Ciudad de México",
+    familySize: 2,
+    budget: 1200,
+    useFamilyContext: true,
+    members: [
+      {
+        id: "member-1",
+        name: "Sofía",
+        allergies: [],
+        preferences: ["Comidas sencillas"],
+      },
+      {
+        id: "member-2",
+        name: "Alex",
+        allergies: [],
+        preferences: [],
+      },
+    ],
+  },
+  list: [
+    { id: "demo-1", name: "Yogur natural", category: "dairy", quantity: 1, checked: false, source: "demo", sampleEstimate: 48 },
+    { id: "demo-2", name: "Avena", category: "staples", quantity: 1, checked: false, source: "demo", sampleEstimate: 36 },
+    { id: "demo-3", name: "Arándanos", category: "produce", quantity: 1, checked: true, source: "demo", sampleEstimate: 62 },
+    { id: "demo-4", name: "Quinoa", category: "staples", quantity: 1, checked: false, source: "demo", sampleEstimate: 74 },
+    { id: "demo-5", name: "Aguacate", category: "produce", quantity: 2, checked: false, source: "demo", sampleEstimate: 58 },
+    { id: "demo-6", name: "Pechuga de pollo", category: "proteins", quantity: 1, checked: false, source: "demo", sampleEstimate: 96 },
+  ],
+  checkIn: null,
+  lastListUndo: null,
+};
+
+export const CATEGORY_ORDER: GroceryCategory[] = ["produce", "proteins", "dairy", "staples", "other"];
+
+export const CATEGORY_TRANSLATION: Record<GroceryCategory, string> = {
+  produce: "categoryProduce",
+  proteins: "categoryProteins",
+  dairy: "categoryDairy",
+  staples: "categoryStaples",
+  other: "categoryOther",
+};
+
+export function todayKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function normalizeFoodName(value: string): string {
+  return value.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}

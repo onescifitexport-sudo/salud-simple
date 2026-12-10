@@ -1,0 +1,117 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+
+import { useSalud } from "@/components/salud/provider";
+import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
+import { CATEGORY_ORDER, CATEGORY_TRANSLATION } from "@/lib/salud/model";
+import type { GroceryCategory } from "@/lib/salud/model";
+import { displayFoodName } from "@/lib/salud/i18n";
+
+function formatAmount(amount: number, language: "es" | "en") {
+  return new Intl.NumberFormat(language === "es" ? "es-MX" : "en-US", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(amount);
+}
+
+export default function ShoppingScreen() {
+  const { state, t, setScale, addManualItem, toggleListItem, undoListChange } = useSalud();
+  const [newItem, setNewItem] = useState("");
+  const [category, setCategory] = useState<GroceryCategory>("other");
+  const [showOptimize, setShowOptimize] = useState(false);
+  const estimatedTotal = useMemo(() => state.list.reduce((sum, item) => sum + (item.sampleEstimate ?? 0) * item.quantity, 0), [state.list]);
+  const boughtTotal = useMemo(() => state.list.filter((item) => item.checked).reduce((sum, item) => sum + (item.sampleEstimate ?? 0) * item.quantity, 0), [state.list]);
+  const uncheckedTotal = Math.max(0, estimatedTotal - boughtTotal);
+  const percent = state.profile.budget ? (estimatedTotal / state.profile.budget) * 100 : 0;
+  const addItem = () => { addManualItem(newItem, category); setNewItem(""); };
+
+  return (
+    <Page>
+      <BrandHeader />
+      <PageTitle title={t("shoppingHeader")} subtitle={t("shoppingSubtitle")} eyebrow={t("demoBadge")} />
+      <Notice body={t("sampleData")} tone="yellow" icon="pricetag-outline" />
+      <Card style={styles.budgetCard}>
+        <View style={styles.budgetTop}>
+          <View><Text style={styles.metricLabel}>{t("budget")}</Text><Text style={styles.budgetValue}>{formatAmount(state.profile.budget, state.language)}</Text></View>
+          <View style={styles.rightMetric}><Text style={styles.metricLabel}>{t("estimated")}</Text><Text style={styles.estimateValue}>{formatAmount(estimatedTotal, state.language)}</Text></View>
+        </View>
+        <ProgressBar value={percent} color={percent > 100 ? C.yellow : C.green} />
+        <View style={styles.budgetBottom}><Text style={styles.smallStat}>{t("bought")}: {formatAmount(boughtTotal, state.language)}</Text><Text style={styles.smallStat}>{t("remaining")}: {formatAmount(uncheckedTotal, state.language)}</Text></View>
+      </Card>
+
+      <Card style={styles.scaleCard}>
+        <View style={styles.rowBetween}><Text style={styles.sectionSmall}>{t("familySize")}</Text><View style={styles.scaleRow}>{([1, 2, 4] as const).map((value) => <Chip key={value} title={`${value}×`} active={state.scale === value} onPress={() => setScale(value)} style={styles.scaleChip} />)}</View></View>
+      </Card>
+
+      <View style={styles.addWrap}>
+        <TextInput value={newItem} onChangeText={setNewItem} onSubmitEditing={addItem} placeholder={t("addItemPlaceholder")} placeholderTextColor={C.muted} returnKeyType="done" style={styles.input} accessibilityLabel={t("addItemPlaceholder")} />
+        <Pressable onPress={addItem} disabled={!newItem.trim()} style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }, !newItem.trim() && { opacity: 0.45 }]} accessibilityRole="button" accessibilityLabel={t("add")}><Ionicons name="add" size={22} color={C.greenText} /></Pressable>
+      </View>
+      <View style={styles.categoryPicker}>{CATEGORY_ORDER.map((item) => <Chip key={item} title={t(CATEGORY_TRANSLATION[item] as never)} active={category === item} onPress={() => setCategory(item)} style={styles.categoryChip} />)}</View>
+
+      <View style={styles.listHeader}><SectionTitle title={t("listDemo")} /><Text style={styles.itemCount}>{state.list.length}</Text></View>
+      {state.list.length === 0 ? <Card><Text style={styles.emptyText}>{t("emptyList")}</Text></Card> : CATEGORY_ORDER.map((group) => {
+        const items = state.list.filter((item) => item.category === group);
+        if (!items.length) return null;
+        return (
+          <View key={group} style={styles.group}>
+            <Text style={styles.groupTitle}>{t(CATEGORY_TRANSLATION[group] as never)}</Text>
+            <Card style={styles.groupCard}>
+              {items.map((item, index) => (
+                <View key={item.id}>
+                  <Pressable style={styles.itemRow} onPress={() => toggleListItem(item.id)} accessibilityRole="checkbox" accessibilityState={{ checked: item.checked }}>
+                    <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>{item.checked ? <Ionicons name="checkmark" size={15} color={C.greenText} /> : null}</View>
+                    <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text></View>
+                    <Text style={styles.itemPrice}>{item.sampleEstimate ? formatAmount(item.sampleEstimate * item.quantity, state.language) : "—"}</Text>
+                  </Pressable>
+                  {index < items.length - 1 ? <View style={styles.itemDivider} /> : null}
+                </View>
+              ))}
+            </Card>
+          </View>
+        );
+      })}
+
+      {state.lastListUndo ? <Button title={t("undo")} icon="arrow-undo-outline" variant="secondary" onPress={undoListChange} /> : null}
+      <Button title={t("optimize")} icon="sparkles-outline" variant="secondary" onPress={() => setShowOptimize((current) => !current)} />
+      {showOptimize ? <Notice body={t("optimizeBody")} tone="blue" icon="bulb-outline" /> : null}
+      <View style={styles.syncNote}><Ionicons name="phone-portrait-outline" size={15} color={C.green} /><Text style={styles.syncText}>{t("localSaved")}</Text></View>
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  budgetCard: { gap: 12 },
+  budgetTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  metricLabel: { color: C.muted, fontSize: 11 },
+  budgetValue: { color: C.text, fontSize: 23, fontWeight: "700", letterSpacing: -0.5, marginTop: 4 },
+  estimateValue: { color: C.green, fontSize: 18, fontWeight: "700", marginTop: 5 },
+  rightMetric: { alignItems: "flex-end" },
+  budgetBottom: { flexDirection: "row", justifyContent: "space-between" },
+  smallStat: { color: C.muted, fontSize: 11 },
+  scaleCard: { padding: 12 },
+  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  sectionSmall: { color: C.text, fontWeight: "600", fontSize: 12 },
+  scaleRow: { flexDirection: "row", gap: 6 },
+  scaleChip: { minHeight: 32, paddingHorizontal: 10 },
+  addWrap: { flexDirection: "row", gap: 8 },
+  input: { flex: 1, minHeight: 48, backgroundColor: C.surface2, color: C.text, borderRadius: 15, paddingHorizontal: 14, borderWidth: 1, borderColor: C.outline, fontSize: 14 },
+  addButton: { width: 48, height: 48, borderRadius: 15, backgroundColor: C.green, alignItems: "center", justifyContent: "center" },
+  categoryPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  categoryChip: { minHeight: 31, paddingHorizontal: 10 },
+  listHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  itemCount: { color: C.green, backgroundColor: "#10251A", borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "700" },
+  group: { gap: 8 },
+  groupTitle: { color: C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5, paddingHorizontal: 2 },
+  groupCard: { gap: 0, paddingVertical: 2 },
+  itemRow: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 11 },
+  checkbox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: C.outline2, alignItems: "center", justifyContent: "center" },
+  checkboxChecked: { backgroundColor: C.green, borderColor: C.green },
+  itemNameWrap: { flex: 1, gap: 3 },
+  itemName: { color: C.text, fontWeight: "600", fontSize: 13 },
+  itemChecked: { color: C.muted, textDecorationLine: "line-through" },
+  itemQty: { color: C.muted, fontSize: 10 },
+  itemPrice: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  itemDivider: { height: 1, backgroundColor: C.outline, marginLeft: 33 },
+  emptyText: { color: C.muted, fontSize: 13, lineHeight: 20, textAlign: "center" },
+  syncNote: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  syncText: { color: C.muted, fontSize: 11, textAlign: "center" },
+});

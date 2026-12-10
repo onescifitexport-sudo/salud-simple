@@ -1,0 +1,108 @@
+import type { ImageSourcePropType } from "react-native";
+import Constants from "expo-constants";
+import type { GroceryCategory } from "@/lib/salud/model";
+
+const mealPhotoPath = "/manus-storage/public/async-images/NBv5AA7oPURi7idTG9FCKd/image-1.webp";
+const apiBaseUrl = String(Constants.expoConfig?.extra?.apiBaseUrl ?? "").replace(/\/api\/?$/, "").replace(/\/+$/, "");
+const generatedMealPhoto: ImageSourcePropType = { uri: `${apiBaseUrl}${mealPhotoPath}` };
+
+export interface Ingredient {
+  name: string;
+  category: GroceryCategory;
+  quantity: number;
+}
+
+export interface Meal {
+  id: string;
+  title: string;
+  titleEn: string;
+  mealType: string;
+  minutes: number;
+  description: string;
+  descriptionEn: string;
+  image?: ImageSourcePropType;
+  imageEmoji: string;
+  ingredients: Ingredient[];
+}
+
+export const MEALS: Meal[] = [
+  {
+    id: "berry-bowl",
+    title: "Tazón de yogur, frutos rojos y nueces",
+    titleEn: "Berry & walnut yogurt bowl",
+    mealType: "breakfast",
+    minutes: 5,
+    description: "Yogur, arándanos y nueces para empezar sin complicaciones.",
+    descriptionEn: "Yogurt, blueberries, and walnuts for an easy start.",
+    image: require("@/assets/images/berries_bowl.png"),
+    imageEmoji: "🫐",
+    ingredients: [
+      { name: "Yogur natural", category: "dairy", quantity: 1 },
+      { name: "Arándanos", category: "produce", quantity: 1 },
+      { name: "Nueces", category: "staples", quantity: 1 },
+    ],
+  },
+  {
+    id: "salmon-plate",
+    title: "Plato de salmón y aguacate",
+    titleEn: "Salmon & avocado plate",
+    mealType: "lunch",
+    minutes: 15,
+    description: "Salmón, quinoa y aguacate con hojas verdes.",
+    descriptionEn: "Salmon, quinoa, and avocado with leafy greens.",
+    image: require("@/assets/images/salmon_quinoa.png"),
+    imageEmoji: "🥑",
+    ingredients: [
+      { name: "Salmón", category: "proteins", quantity: 1 },
+      { name: "Quinoa", category: "staples", quantity: 1 },
+      { name: "Aguacate", category: "produce", quantity: 1 },
+      { name: "Hojas verdes", category: "produce", quantity: 1 },
+    ],
+  },
+  {
+    id: "chicken-sweet-potato",
+    title: "Pollo con hierbas y camote",
+    titleEn: "Herb chicken & sweet potato",
+    mealType: "dinner",
+    minutes: 20,
+    description: "Pollo con camote asado y hojas verdes.",
+    descriptionEn: "Chicken with roasted sweet potato and leafy greens.",
+    image: generatedMealPhoto,
+    imageEmoji: "🍠",
+    ingredients: [
+      { name: "Pechuga de pollo", category: "proteins", quantity: 1 },
+      { name: "Camote", category: "produce", quantity: 1 },
+      { name: "Hojas verdes", category: "produce", quantity: 1 },
+    ],
+  },
+];
+
+export interface FoodCard {
+  id: string;
+  title: string;
+  titleEn: string;
+  category: string;
+  categoryEn: string;
+  note: string;
+  noteEn: string;
+  status: "reference" | "estimated" | "unavailable";
+  emoji: string;
+}
+
+export const FOODS: FoodCard[] = [
+  { id: "greek-yogurt", title: "Yogur griego natural", titleEn: "Plain Greek yogurt", category: "Lácteo fermentado", categoryEn: "Fermented dairy", note: "La composición varía según marca y porción.", noteEn: "Nutrition varies by brand and serving size.", status: "reference", emoji: "🥣" },
+  { id: "lentils", title: "Lentejas cocidas", titleEn: "Cooked lentils", category: "Legumbre", categoryEn: "Legume", note: "Ficha de ejemplo; verifica método de preparación.", noteEn: "Sample card; check how the product was prepared.", status: "estimated", emoji: "🫘" },
+  { id: "oats", title: "Avena", titleEn: "Oats", category: "Cereal", categoryEn: "Grain", note: "La etiqueta del producto es la referencia para tu empaque.", noteEn: "The product label is the reference for your package.", status: "unavailable", emoji: "🌾" },
+];
+
+export const SAMPLE_ESTIMATES: Record<string, number> = {
+  "Yogur natural": 48,
+  Arándanos: 62,
+  Nueces: 86,
+  Salmón: 120,
+  Quinoa: 74,
+  Aguacate: 58,
+  "Hojas verdes": 32,
+  "Pechuga de pollo": 96,
+  Camote: 28,
+};

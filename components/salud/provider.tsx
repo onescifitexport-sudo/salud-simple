@@ -1,0 +1,189 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
+import { DEFAULT_STATE, STORAGE_KEY, normalizeFoodName } from "@/lib/salud/model";
+import type { CheckIn, GroceryCategory, HabitId, Language, NewGroceryItem, Profile, RestQuality, SaludState } from "@/lib/salud/model";
+import { t } from "@/lib/salud/i18n";
+import type { CopyKey } from "@/lib/salud/i18n";
+import { mergeGroceryItems, toggleGroceryItem } from "@/lib/salud/list-utils";
+import { markCheckInSaved, updateCheckInDraft } from "@/lib/salud/checkin-utils";
+
+interface SaludContextValue {
+  state: SaludState;
+  hydrated: boolean;
+  t: (key: CopyKey) => string;
+  setLanguage: (language: Language) => void;
+  setScale: (scale: 1 | 2 | 4) => void;
+  addToList: (items: NewGroceryItem[]) => void;
+  addManualItem: (name: string, category?: GroceryCategory) => void;
+  toggleListItem: (id: string) => void;
+  undoListChange: () => void;
+  updateProfile: (patch: Partial<Profile>) => void;
+  addAllergy: (memberId: string, value: string) => void;
+  removeAllergy: (memberId: string, value: string) => void;
+  setEnergy: (value: number) => void;
+  setWater: (delta: number) => void;
+  setRest: (value: RestQuality) => void;
+  toggleHabit: (id: HabitId) => void;
+  saveCheckIn: () => void;
+  resetLocalData: () => Promise<void>;
+}
+
+const SaludContext = createContext<SaludContextValue | null>(null);
+let nextId = 0;
+const newId = () => `local-${Date.now()}-${nextId++}`;
+
+function parseStored(value: string): SaludState {
+  const parsed = JSON.parse(value) as Partial<SaludState>;
+  return {
+    ...DEFAULT_STATE,
+    ...parsed,
+    profile: { ...DEFAULT_STATE.profile, ...parsed.profile },
+    list: Array.isArray(parsed.list) ? parsed.list : DEFAULT_STATE.list,
+  };
+}
+
+export function SaludProvider({ children }: React.PropsWithChildren) {
+  const [state, setState] = useState<SaludState>(DEFAULT_STATE);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((stored) => {
+        if (mounted && stored) {
+          try {
+            setState(parseStored(stored));
+          } catch {
+            setState(DEFAULT_STATE);
+          }
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (mounted) setHydrated(true);
+      });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
+  }, [hydrated, state]);
+
+  const setLanguage = useCallback((language: Language) => {
+    setState((current) => ({ ...current, language }));
+  }, []);
+
+  const setScale = useCallback((scale: 1 | 2 | 4) => {
+    setState((current) => ({ ...current, scale }));
+  }, []);
+
+  const addToList = useCallback((items: NewGroceryItem[]) => {
+    setState((current) => {
+      const undo = current.list.map((item) => ({ ...item }));
+      return { ...current, list: mergeGroceryItems(current.list, items, newId), lastListUndo: undo };
+    });
+  }, []);
+
+  const addManualItem = useCallback((name: string, category: GroceryCategory = "other") => {
+    const clean = name.trim();
+    if (!clean) return;
+    setState((current) => {
+      const undo = current.list.map((item) => ({ ...item }));
+      const list = mergeGroceryItems(current.list, [{ name: clean, category, quantity: 1, source: "manual" }], newId);
+      return { ...current, list, lastListUndo: undo };
+    });
+  }, []);
+
+  const toggleListItem = useCallback((id: string) => {
+    setState((current) => ({
+      ...current,
+      lastListUndo: current.list.map((item) => ({ ...item })),
+      list: toggleGroceryItem(current.list, id),
+    }));
+  }, []);
+
+  const undoListChange = useCallback(() => {
+    setState((current) => current.lastListUndo ? { ...current, list: current.lastListUndo, lastListUndo: null } : current);
+  }, []);
+
+  const updateProfile = useCallback((patch: Partial<Profile>) => {
+    setState((current) => ({ ...current, profile: { ...current.profile, ...patch } }));
+  }, []);
+
+  const addAllergy = useCallback((memberId: string, value: string) => {
+    const clean = value.trim();
+    if (!clean) return;
+    setState((current) => ({
+      ...current,
+      profile: {
+        ...current.profile,
+        members: current.profile.members.map((member) => member.id === memberId && !member.allergies.some((item) => normalizeFoodName(item) === normalizeFoodName(clean))
+          ? { ...member, allergies: [...member.allergies, clean] }
+          : member),
+      },
+    }));
+  }, []);
+
+  const removeAllergy = useCallback((memberId: string, value: string) => {
+    setState((current) => ({
+      ...current,
+      profile: {
+        ...current.profile,
+        members: current.profile.members.map((member) => member.id === memberId
+          ? { ...member, allergies: member.allergies.filter((item) => item !== value) }
+          : member),
+      },
+    }));
+  }, []);
+
+  const updateCheckIn = useCallback((recipe: (checkIn: CheckIn) => CheckIn) => {
+    setState((current) => ({ ...current, checkIn: updateCheckInDraft(current.checkIn, recipe) }));
+  }, []);
+
+  const setEnergy = useCallback((value: number) => updateCheckIn((checkIn) => ({ ...checkIn, energy: Math.max(1, Math.min(10, value)) })), [updateCheckIn]);
+  const setWater = useCallback((delta: number) => updateCheckIn((checkIn) => ({ ...checkIn, water: Math.max(0, Math.min(20, checkIn.water + delta)) })), [updateCheckIn]);
+  const setRest = useCallback((rest: RestQuality) => updateCheckIn((checkIn) => ({ ...checkIn, rest })), [updateCheckIn]);
+  const toggleHabit = useCallback((id: HabitId) => updateCheckIn((checkIn) => ({
+    ...checkIn,
+    habits: checkIn.habits.includes(id) ? checkIn.habits.filter((habit) => habit !== id) : [...checkIn.habits, id],
+  })), [updateCheckIn]);
+  const saveCheckIn = useCallback(() => {
+    setState((current) => ({ ...current, checkIn: markCheckInSaved(current.checkIn) }));
+  }, []);
+
+  const resetLocalData = useCallback(async () => {
+    await AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
+    setState(DEFAULT_STATE);
+  }, []);
+
+  const value = useMemo<SaludContextValue>(() => ({
+    state,
+    hydrated,
+    t: (key) => t(state.language, key),
+    setLanguage,
+    setScale,
+    addToList,
+    addManualItem,
+    toggleListItem,
+    undoListChange,
+    updateProfile,
+    addAllergy,
+    removeAllergy,
+    setEnergy,
+    setWater,
+    setRest,
+    toggleHabit,
+    saveCheckIn,
+    resetLocalData,
+  }), [state, hydrated, setLanguage, setScale, addToList, addManualItem, toggleListItem, undoListChange, updateProfile, addAllergy, removeAllergy, setEnergy, setWater, setRest, toggleHabit, saveCheckIn, resetLocalData]);
+
+  return <SaludContext.Provider value={value}>{children}</SaludContext.Provider>;
+}
+
+export function useSalud(): SaludContextValue {
+  const value = useContext(SaludContext);
+  if (!value) throw new Error("useSalud debe usarse dentro de SaludProvider");
+  return value;
+}

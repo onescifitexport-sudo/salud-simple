@@ -1,0 +1,52 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+
+import { useSalud } from "@/components/salud/provider";
+import { BrandHeader, Button, C, Card, Chip, IconTile, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+import { FOODS } from "@/lib/salud/data";
+
+export default function FoodsScreen() {
+  const router = useRouter();
+  const { state, t } = useSalud();
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const filtered = useMemo(() => FOODS.filter((food) => {
+    const matchesQuery = `${state.language === "es" ? food.title : food.titleEn} ${state.language === "es" ? food.category : food.categoryEn}`.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+    const matchesFilter = filter === "all" || food.category === filter;
+    return matchesQuery && matchesFilter;
+  }), [filter, query, state.language]);
+  const statusLabel = (status: string) => status === "reference" ? t("verified") : status === "estimated" ? t("statusEstimated") : t("statusUnavailable");
+  return (
+    <Page>
+      <BrandHeader />
+      <PageTitle title={t("foodsTitle")} subtitle={t("foodsSubtitle")} eyebrow={t("demoBadge")} />
+      <View style={styles.searchWrap}><Ionicons name="search-outline" size={18} color={C.muted} /><TextInput value={query} onChangeText={setQuery} placeholder={t("searchFood")} placeholderTextColor={C.muted} style={styles.searchInput} accessibilityLabel={t("searchFood")} /><Pressable onPress={() => setQuery("")}><Ionicons name="close-circle" size={17} color={C.muted} /></Pressable></View>
+      <View style={styles.filters}><Chip title={state.language === "es" ? "Todos" : "All"} active={filter === "all"} onPress={() => setFilter("all")} />{[...new Set(FOODS.map((food) => food.category))].map((item) => { const food = FOODS.find((entry) => entry.category === item)!; const label = state.language === "es" ? food.category : food.categoryEn; return <Chip key={item} title={label} active={filter === item} onPress={() => setFilter(item)} />; })}</View>
+      <SectionTitle title={t("exploreFoods")} action={<Text style={styles.count}>{filtered.length}</Text>} />
+      {filtered.map((food) => (
+        <Card key={food.id} style={styles.foodCard}>
+          <View style={styles.foodHead}><View style={styles.foodEmoji}><Text style={styles.emoji}>{food.emoji}</Text></View><View style={styles.foodTitleWrap}><Text style={styles.foodTitle}>{state.language === "es" ? food.title : food.titleEn}</Text><Text style={styles.foodCategory}>{state.language === "es" ? food.category : food.categoryEn}</Text></View><View style={[styles.statusDot, food.status === "reference" ? styles.greenDot : food.status === "estimated" ? styles.yellowDot : styles.grayDot]} /></View>
+          <View style={styles.statusPill}><Ionicons name={food.status === "reference" ? "checkmark-circle-outline" : food.status === "estimated" ? "time-outline" : "help-circle-outline"} size={14} color={food.status === "reference" ? C.green : food.status === "estimated" ? C.yellow : C.muted} /><Text style={[styles.statusText, { color: food.status === "reference" ? C.green : food.status === "estimated" ? C.yellow : C.muted }]}>{statusLabel(food.status)}</Text></View>
+          <Text style={styles.foodNote}>{state.language === "es" ? food.note : food.noteEn}</Text>
+          <View style={styles.actions}><Button title={t("viewDetail")} icon="document-text-outline" variant="secondary" style={styles.actionButton} onPress={() => router.push({ pathname: "/food-detail", params: { id: food.id } })} /><Button title={t("compare")} icon="git-compare-outline" variant="ghost" style={styles.actionButton} onPress={() => router.push("/comparison")} /></View>
+        </Card>
+      ))}
+      {filtered.length === 0 ? <Card><Text style={styles.foodNote}>{state.language === "es" ? "No encontramos coincidencias." : "No matches found."}</Text></Card> : null}
+      <Notice body={t("sourceNote")} tone="blue" icon="information-circle-outline" />
+      <Card style={styles.scannerCard}>
+        <View style={styles.scannerHead}><IconTile icon="scan-outline" color={C.blue} background="#13212A" /><View style={styles.foodTitleWrap}><Text style={styles.foodTitle}>{t("scanner")}</Text><Text style={styles.foodCategory}>{t("scannerDemo")}</Text></View></View>
+        <Button title={state.language === "es" ? "Abrir demostración" : "Open demo"} icon="arrow-forward" variant="secondary" onPress={() => router.push("/scanner")} />
+      </Card>
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  searchWrap: { minHeight: 48, borderRadius: 15, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.outline, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 9 },
+  searchInput: { flex: 1, color: C.text, fontSize: 13, paddingVertical: 10 }, filters: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, count: { color: C.green, backgroundColor: "#10251A", overflow: "hidden", borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3, fontSize: 10, fontWeight: "700" },
+  foodCard: { gap: 10 }, foodHead: { flexDirection: "row", alignItems: "center", gap: 12 }, foodEmoji: { width: 45, height: 45, borderRadius: 15, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" }, emoji: { fontSize: 23 }, foodTitleWrap: { flex: 1, gap: 4 }, foodTitle: { color: C.text, fontSize: 14, fontWeight: "700" }, foodCategory: { color: C.muted, fontSize: 11 }, statusDot: { width: 8, height: 8, borderRadius: 99 }, greenDot: { backgroundColor: C.green }, yellowDot: { backgroundColor: C.yellow }, grayDot: { backgroundColor: C.muted },
+  statusPill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.surface2, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 5 }, statusText: { fontSize: 10, fontWeight: "700" }, foodNote: { color: C.muted, fontSize: 12, lineHeight: 18 }, actions: { flexDirection: "row", gap: 8 }, actionButton: { flex: 1, minHeight: 42, paddingHorizontal: 8 },
+  scannerCard: { backgroundColor: "#0D141A", borderColor: "#18394A" }, scannerHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+});
