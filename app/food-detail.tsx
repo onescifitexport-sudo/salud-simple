@@ -10,7 +10,17 @@ export default function FoodDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const { state, t, addToList } = useSalud();
-  const food = FOODS.find((item) => item.id === params.id) ?? FOODS[0];
+  const food = FOODS.find((item) => item.id === params.id);
+  if (!food) {
+    return (
+      <Page>
+        <BrandHeader onBack={() => router.back()} />
+        <PageTitle title={state.language === "es" ? "Alimento no encontrado" : "Food not found"} subtitle={state.language === "es" ? "No pudimos identificar el alimento solicitado. Regresa al catálogo y selecciona una ficha válida." : "We could not identify that food. Return to the catalog and select a valid item."} />
+        <Notice body={state.language === "es" ? "No se añadió ningún producto a tu lista." : "No product was added to your list."} tone="blue" icon="information-circle-outline" />
+        <Button title={state.language === "es" ? "Volver a alimentos" : "Back to foods"} icon="arrow-back" onPress={() => router.replace("/(tabs)/foods" as never)} />
+      </Page>
+    );
+  }
   const category: "dairy" | "proteins" | "staples" = food.id === "greek-yogurt" ? "dairy" : food.id === "lentils" ? "proteins" : "staples";
   const status = food.status === "reference" ? t("verified") : food.status === "estimated" ? t("statusEstimated") : t("statusUnavailable");
   return (
