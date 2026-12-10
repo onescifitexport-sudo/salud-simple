@@ -24,9 +24,14 @@ export default function TabLayout() {
           paddingTop: 7,
           paddingBottom: bottomPadding,
           height: 58 + bottomPadding,
-          backgroundColor: C.surface,
-          borderTopColor: C.outline,
+          backgroundColor: "rgba(13, 16, 22, 0.94)",
+          borderTopColor: "rgba(190, 205, 230, 0.16)",
           borderTopWidth: 1,
+          elevation: 16,
+          shadowColor: "#000000",
+          shadowOffset: { width: 0, height: -5 },
+          shadowOpacity: 0.24,
+          shadowRadius: 16,
         },
       }}
     >
