@@ -7,10 +7,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSalud } from "@/components/salud/provider";
 
 export const C = {
-  black: "#000000",
-  surface: "#0D0F14",
-  surface2: "#161922",
-  surface3: "#222733",
+  black: "#050608",
+  surface: "rgba(17, 20, 27, 0.88)",
+  surface2: "rgba(25, 29, 38, 0.78)",
+  surface3: "rgba(37, 43, 55, 0.82)",
   green: "#30D158",
   greenText: "#00240C",
   blue: "#64D2FF",
@@ -18,8 +18,8 @@ export const C = {
   red: "#FF453A",
   text: "#F5F7FA",
   muted: "#9CA3B5",
-  outline: "#262B36",
-  outline2: "#4A5162",
+  outline: "rgba(180, 195, 220, 0.16)",
+  outline2: "rgba(180, 195, 220, 0.25)",
 };
 
 export function Page({ children, scroll = true, contentStyle, style }: React.PropsWithChildren<{ scroll?: boolean; contentStyle?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }>) {
@@ -125,8 +125,8 @@ export function ProgressBar({ value, color = C.green }: { value: number; color?:
   return <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${Math.min(100, Math.max(0, value))}%`, backgroundColor: color }]} /></View>;
 }
 
-export function IconTile({ icon, color = C.green, background = `${C.green}18`, size = 44 }: { icon: keyof typeof Ionicons.glyphMap; color?: string; background?: string; size?: number }) {
-  return <View style={{ width: size, height: size, borderRadius: 15, backgroundColor: background, alignItems: "center", justifyContent: "center" }}><Ionicons name={icon} size={21} color={color} /></View>;
+export function IconTile({ icon, color = C.green, background = "rgba(48, 209, 88, 0.10)", size = 44 }: { icon: keyof typeof Ionicons.glyphMap; color?: string; background?: string; size?: number }) {
+  return <View style={{ width: size, height: size, borderRadius: 15, backgroundColor: background, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.06)" }}><Ionicons name={icon} size={21} color={color} /></View>;
 }
 
 const styles = StyleSheet.create({
@@ -136,12 +136,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  brandMark: { width: 34, height: 34, borderRadius: 12, backgroundColor: "#10251A", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#1B4B2B" },
+  brandMark: { width: 34, height: 34, borderRadius: 12, backgroundColor: "rgba(48,209,88,0.10)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(48,209,88,0.24)" },
   brandName: { fontSize: 15, color: C.text, fontWeight: "700", letterSpacing: -0.2 },
-  headerBack: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.surface2, marginRight: 2 },
+  headerBack: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.surface2, marginRight: 2, borderWidth: 1, borderColor: C.outline },
   languageSwitch: { flexDirection: "row", backgroundColor: C.surface2, borderRadius: 99, padding: 3, borderWidth: 1, borderColor: C.outline },
   languageOption: { borderRadius: 99, minWidth: 36, alignItems: "center", paddingVertical: 6 },
-  languageSelected: { backgroundColor: C.surface3 },
+  languageSelected: { backgroundColor: "rgba(255,255,255,0.12)" },
   languageText: { color: C.muted, fontSize: 10, fontWeight: "700", letterSpacing: 0.5 },
   languageTextSelected: { color: C.text },
   eyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.2 },
@@ -151,15 +151,15 @@ const styles = StyleSheet.create({
   pageSubtitle: { color: C.muted, fontSize: 14, lineHeight: 21 },
   sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   sectionTitle: { color: C.text, fontSize: 17, lineHeight: 23, fontWeight: "600", letterSpacing: -0.2 },
-  card: { backgroundColor: C.surface, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: C.outline, gap: 12 },
+  card: { backgroundColor: C.surface, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: C.outline, gap: 12, shadowColor: "#000000", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.28, shadowRadius: 18, elevation: 5 },
   primaryButton: { backgroundColor: C.green, borderColor: C.green },
-  secondaryButton: { backgroundColor: C.surface3, borderColor: C.outline },
-  ghostButton: { backgroundColor: "transparent", borderColor: C.outline },
-  dangerButton: { backgroundColor: "#2E1010", borderColor: "#612222" },
+  secondaryButton: { backgroundColor: C.surface3, borderColor: C.outline2 },
+  ghostButton: { backgroundColor: "rgba(255,255,255,0.025)", borderColor: C.outline },
+  dangerButton: { backgroundColor: "rgba(255,69,58,0.10)", borderColor: "rgba(255,69,58,0.28)" },
   button: { minHeight: 48, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 15, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   buttonText: { fontSize: 14, lineHeight: 19, fontWeight: "700", textAlign: "center" },
   chip: { minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 13, borderRadius: 99, borderWidth: 1, borderColor: C.outline2, backgroundColor: C.surface2 },
-  chipActive: { borderColor: "#276A3B", backgroundColor: "#10251A" },
+  chipActive: { borderColor: "rgba(48,209,88,0.42)", backgroundColor: "rgba(48,209,88,0.10)" },
   chipText: { color: C.muted, fontSize: 12, fontWeight: "600" },
   chipTextActive: { color: C.green },
   notice: { borderWidth: 1, borderRadius: 16, padding: 13, flexDirection: "row", alignItems: "flex-start", gap: 9 },
