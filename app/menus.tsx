@@ -51,11 +51,11 @@ export default function MenusScreen() {
 }
 
 const styles = StyleSheet.create({
-  scaleCard: { padding: 14, gap: 10 },
+  scaleCard: { padding: 14, gap: 10, backgroundColor: "rgba(18, 21, 29, 0.78)", borderColor: "rgba(190, 205, 230, 0.20)" },
   scaleIntro: { flexDirection: "row", alignItems: "center", gap: 8 },
   scaleTitle: { color: C.text, fontWeight: "600", fontSize: 13 },
   scaleRow: { flexDirection: "row", gap: 8 },
-  mealCard: { padding: 0, overflow: "hidden", gap: 0 },
+  mealCard: { padding: 0, overflow: "hidden", gap: 0, backgroundColor: "rgba(18, 21, 29, 0.82)", borderColor: "rgba(190, 205, 230, 0.20)" },
   imageWrap: { height: 178, position: "relative", backgroundColor: C.surface2 },
   mealImage: { width: "100%", height: "100%" },
   illustration: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#182019" },
@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   mealType: { color: C.green, fontSize: 9, letterSpacing: 1.1, fontWeight: "700" },
   mealTitle: { color: C.text, fontSize: 18, lineHeight: 23, fontWeight: "700", letterSpacing: -0.3 },
   mealDescription: { color: C.muted, fontSize: 12, lineHeight: 18 },
-  ingredientsBlock: { backgroundColor: C.surface2, padding: 11, borderRadius: 13, gap: 5, marginTop: 2 },
+  ingredientsBlock: { backgroundColor: "rgba(25, 29, 38, 0.78)", padding: 11, borderRadius: 13, gap: 5, marginTop: 2 },
   ingredientsTitle: { color: C.text, fontSize: 11, fontWeight: "700" },
   ingredientsText: { color: C.muted, fontSize: 11, lineHeight: 17 },
   viewList: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 4 },
