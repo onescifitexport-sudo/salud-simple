@@ -1,38 +1,141 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { BrandHeader, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
 import { useSalud } from "@/components/salud/provider";
 import { FOODS } from "@/lib/salud/data";
 
+type Slot = 0 | 1 | 2;
+
 export default function ComparisonScreen() {
   const router = useRouter();
   const { state } = useSalud();
   const english = state.language === "en";
-  const [selected, setSelected] = useState<[string, string]>([FOODS[0].id, FOODS[1].id]);
-  const foods = selected.map((id) => FOODS.find((item) => item.id === id) ?? FOODS[0]);
-  const choose = (side: 0 | 1, id: string) => setSelected((current) => {
-    if (side === 0) return [id, current[1] === id ? (FOODS.find((food) => food.id !== id)?.id ?? id) : current[1]];
-    return [current[0] === id ? (FOODS.find((food) => food.id !== id)?.id ?? id) : current[0], id];
-  });
-  const selector = (side: 0 | 1) => <View style={styles.selector}>{FOODS.map((food) => <Chip key={`${side}-${food.id}`} title={english ? food.titleEn : food.title} active={selected[side] === food.id} onPress={() => choose(side, food.id)} style={styles.choice} />)}</View>;
+  const [selected, setSelected] = useState<[string, string, string]>([
+    FOODS[0]?.id ?? "",
+    FOODS[1]?.id ?? "",
+    FOODS[2]?.id ?? "",
+  ]);
+  const foods = useMemo(
+    () => selected.map((id) => FOODS.find((item) => item.id === id) ?? null),
+    [selected],
+  );
+
+  const choose = (side: Slot, id: string) => {
+    setSelected((current) => {
+      const next: [string, string, string] = [...current];
+      const previous = next[side];
+      const otherSlot = next.findIndex((value, index) => index !== side && value === id);
+      next[side] = id;
+      if (otherSlot !== -1) next[otherSlot as Slot] = previous;
+      return next;
+    });
+  };
+
+  const labels = english ? ["A", "B", "C"] : ["A", "B", "C"];
+  const selector = (side: Slot) => (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.selector}>
+      {FOODS.map((food) => (
+        <Chip
+          key={food.id}
+          title={english ? food.titleEn : food.title}
+          active={selected[side] === food.id}
+          onPress={() => choose(side, food.id)}
+          style={styles.choice}
+        />
+      ))}
+    </ScrollView>
+  );
+
   return (
     <Page>
       <BrandHeader onBack={() => router.back()} />
-      <PageTitle title={english ? "Compare foods" : "Comparar alimentos"} subtitle={english ? "Useful context, no universal winners." : "Contexto útil, sin ganadores universales."} eyebrow={english ? "LOCAL DEMO" : "DEMO LOCAL"} />
-      <View style={styles.selectBlock}><SectionTitle title={english ? "1 · Choose two cards" : "1 · Elige dos fichas"} /><View style={styles.columns}><Card style={styles.column}><Text style={styles.columnLabel}>A</Text>{selector(0)}</Card><Card style={styles.column}><Text style={styles.columnLabel}>B</Text>{selector(1)}</Card></View></View>
-      <SectionTitle title={english ? "2 · What to check" : "2 · Qué conviene revisar"} />
-      {foods.map((food, index) => <Card key={food.id} style={styles.foodCard}><View style={styles.foodHead}><View style={styles.foodIcon}><Text style={styles.emoji}>{food.emoji}</Text></View><View style={{ flex: 1 }}><Text style={styles.foodName}>{english ? food.titleEn : food.title}</Text><Text style={styles.foodCategory}>{english ? food.categoryEn : food.category}</Text></View><Text style={styles.letter}>{index === 0 ? "A" : "B"}</Text></View><Text style={styles.note}>{english ? food.noteEn : food.note}</Text><View style={styles.reliability}><Ionicons name="help-circle-outline" size={15} color={C.yellow} /><Text style={styles.reliabilityText}>{english ? "Brand-specific and serving data: not available in this demo" : "Datos específicos de marca y porción: no disponibles en esta demo"}</Text></View></Card>)}
-      <SectionTitle title={english ? "3 · Household context" : "3 · Contexto familiar"} />
-      <Notice body={english ? "Check serving sizes, the actual store price, preferences, and confirmed allergies before choosing. For allergies, always check the physical product label." : "Verifica porciones, precio real en tu tienda, preferencias y alergias confirmadas antes de elegir. Para una alergia, revisa siempre la etiqueta física del fabricante."} tone="red" icon="shield-checkmark-outline" />
-      <Card><Text style={styles.conclusionTitle}>{english ? "A comparison doesn't choose for you" : "Una comparación no decide por ti"}</Text><Text style={styles.note}>{english ? "The right fit depends on your needs, tolerances, taste, package, and current budget. This screen does not provide medical advice or live prices." : "El alimento que encaja depende de tus necesidades, tolerancias, gustos, empaque y presupuesto del momento. Esta pantalla no genera recomendaciones médicas ni precios."}</Text></Card>
+      <PageTitle
+        title={english ? "Compare foods" : "Comparar alimentos"}
+        subtitle={english ? "Compare up to three food references side by side." : "Compara hasta tres referencias de alimentos lado a lado."}
+        eyebrow={english ? "FOOD INTELLIGENCE" : "INTELIGENCIA ALIMENTARIA"}
+      />
+      <SectionTitle title={english ? "1 · Choose foods" : "1 · Selecciona los alimentos"} />
+      {([0, 1, 2] as Slot[]).map((side) => (
+        <Card key={side} style={styles.selectorCard}>
+          <View style={styles.slotHeader}>
+            <Text style={styles.slotLabel}>{english ? "FOOD" : "ALIMENTO"} {labels[side]}</Text>
+            <Text style={styles.slotHint}>{english ? "Select one reference" : "Selecciona una ficha"}</Text>
+          </View>
+          {selector(side)}
+        </Card>
+      ))}
+
+      <SectionTitle title={english ? "2 · Side-by-side overview" : "2 · Vista comparativa"} />
+      <View style={styles.comparisonGrid}>
+        {foods.map((food, index) => food ? (
+          <Card key={food.id} style={styles.foodCard}>
+            <View style={styles.foodHead}>
+              <View style={styles.foodIcon}><Text style={styles.emoji}>{food.emoji}</Text></View>
+              <Text style={styles.letter}>{labels[index]}</Text>
+            </View>
+            <Text style={styles.foodName}>{english ? food.titleEn : food.title}</Text>
+            <Text style={styles.foodCategory}>{english ? food.categoryEn : food.category}</Text>
+            <Text style={styles.note}>{english ? food.noteEn : food.note}</Text>
+            <View style={styles.statusRow}>
+              <Ionicons name={food.status === "reference" ? "checkmark-circle-outline" : food.status === "estimated" ? "alert-circle-outline" : "help-circle-outline"} size={15} color={food.status === "reference" ? C.green : C.yellow} />
+              <Text style={styles.statusText}>
+                {food.status === "reference"
+                  ? (english ? "Reference data" : "Dato de referencia")
+                  : food.status === "estimated"
+                    ? (english ? "Estimated data" : "Dato estimado")
+                    : (english ? "Data unavailable" : "Dato no disponible")}
+              </Text>
+            </View>
+          </Card>
+        ) : null)}
+      </View>
+
+      <SectionTitle title={english ? "3 · What can be compared now?" : "3 · ¿Qué podemos comparar hoy?"} />
+      <Notice
+        tone="yellow"
+        icon="analytics-outline"
+        body={english
+          ? "This repository currently stores food names, categories, notes, and data-status labels only. It does not contain verified per-food nutrient values, serving sizes, or current prices for this comparison. Numeric rankings and protein-per-cost calculations are therefore intentionally disabled."
+          : "El catálogo actual guarda nombres, categorías, notas y etiquetas de estado de datos. Todavía no contiene valores nutricionales verificados por alimento, tamaños de porción ni precios vigentes para esta comparación. Por eso no se muestran rankings numéricos ni cálculos de proteína por costo."}
+      />
+      <SectionTitle title={english ? "4 · Household safety" : "4 · Seguridad familiar"} />
+      <Notice
+        tone="red"
+        icon="shield-checkmark-outline"
+        body={english
+          ? "Before choosing, check household allergies and the physical package label. This comparison screen does not yet apply member-specific allergy filtering."
+          : "Antes de elegir, revisa las alergias del hogar y la etiqueta física del empaque. Esta pantalla todavía no aplica filtros de alergias por integrante."}
+      />
+      <Card>
+        <Text style={styles.conclusionTitle}>{english ? "A comparison doesn't choose for you" : "Una comparación no decide por ti"}</Text>
+        <Text style={styles.note}>{english
+          ? "The best fit depends on serving size, preparation, preferences, tolerances, package label, and actual store price. No medical or shopping recommendation is generated here."
+          : "La opción adecuada depende de la porción, preparación, preferencias, tolerancias, etiqueta del empaque y precio real en tienda. Esta pantalla no genera recomendaciones médicas ni de compra."}</Text>
+      </Card>
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  selectBlock: { gap: 10 }, columns: { flexDirection: "row", gap: 9 }, column: { flex: 1, padding: 10, gap: 8, backgroundColor: "rgba(20, 23, 31, 0.78)", borderColor: "rgba(190, 205, 230, 0.18)" }, columnLabel: { color: C.green, fontWeight: "700", fontSize: 11 }, selector: { gap: 6 }, choice: { minHeight: 33, justifyContent: "flex-start", paddingHorizontal: 8 },
-  foodCard: { gap: 10, backgroundColor: "rgba(18, 21, 29, 0.78)", borderColor: "rgba(190, 205, 230, 0.20)" }, foodHead: { flexDirection: "row", alignItems: "center", gap: 10 }, foodIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" }, emoji: { fontSize: 22 }, foodName: { color: C.text, fontSize: 13, fontWeight: "700" }, foodCategory: { color: C.muted, fontSize: 10, marginTop: 3 }, letter: { color: C.green, fontSize: 12, fontWeight: "700" }, note: { color: C.muted, fontSize: 12, lineHeight: 18 }, reliability: { flexDirection: "row", alignItems: "flex-start", gap: 6, padding: 9, borderRadius: 11, backgroundColor: "#1E1A0B" }, reliabilityText: { flex: 1, color: C.yellow, fontSize: 10, lineHeight: 15 }, conclusionTitle: { color: C.text, fontSize: 14, fontWeight: "700" },
+  selectorCard: { padding: 13, gap: 9, backgroundColor: "rgba(20, 23, 31, 0.78)", borderColor: "rgba(190, 205, 230, 0.18)" },
+  slotHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  slotLabel: { color: C.green, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
+  slotHint: { color: C.muted, fontSize: 10 },
+  selector: { gap: 7, paddingRight: 8 },
+  choice: { minHeight: 34, paddingHorizontal: 10 },
+  comparisonGrid: { gap: 10 },
+  foodCard: { gap: 9, backgroundColor: "rgba(18, 21, 29, 0.80)", borderColor: "rgba(190, 205, 230, 0.20)" },
+  foodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  foodIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" },
+  emoji: { fontSize: 22 },
+  letter: { color: C.green, fontSize: 12, fontWeight: "800" },
+  foodName: { color: C.text, fontSize: 14, fontWeight: "700" },
+  foodCategory: { color: C.muted, fontSize: 10 },
+  note: { color: C.muted, fontSize: 12, lineHeight: 18 },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 3 },
+  statusText: { color: C.muted, fontSize: 10, fontWeight: "600" },
+  conclusionTitle: { color: C.text, fontSize: 14, fontWeight: "700" },
 });
