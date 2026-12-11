@@ -19,7 +19,7 @@ export default function TabLayout() {
         tabBarButton: HapticTab,
         tabBarActiveTintColor: C.green,
         tabBarInactiveTintColor: C.muted,
-        tabBarLabelStyle: { fontSize: 10, fontWeight: "600", marginTop: 1 },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: "600", marginTop: 1 },
         tabBarStyle: {
           paddingTop: 7,
           paddingBottom: bottomPadding,
