@@ -3,12 +3,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { NutrientProfileView } from "@/components/salud/nutrition-profile";
+import { RemoteNutritionProfiles } from "@/components/salud/remote-nutrition";
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, Button, C, Card, IconTile, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
-import { FOOD_NUTRITION, FOODS } from "@/lib/salud/data";
-import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
+import { FOODS } from "@/lib/salud/data";
 
 export default function FoodDetailScreen() {
   const router = useRouter();
@@ -34,7 +33,7 @@ export default function FoodDetailScreen() {
     <Page>
       <BrandHeader onBack={() => router.back()} />
       <View style={styles.hero}><View style={styles.foodIcon}><Text style={styles.emoji}>{food.emoji}</Text></View><PageTitle title={state.language === "es" ? food.title : food.titleEn} eyebrow={t("demoBadge")} subtitle={state.language === "es" ? food.category : food.categoryEn} /></View>
-      <Card style={styles.infoCard}><View style={styles.statusRow}><Ionicons name="information-circle-outline" size={17} color={C.blue} /><Text style={styles.statusText}>{status}</Text></View><Text style={styles.body}>{state.language === "es" ? food.note : food.noteEn}</Text><Text style={styles.dataLabel}>{state.language === "es" ? "Datos nutricionales detallados" : "Detailed nutrition facts"}</Text><View style={styles.dataUnavailable}><NutrientProfileView profile={getPrimaryProfile(getFoodNutrition(FOOD_NUTRITION, food.id))} language={state.language} /></View></Card>
+      <Card style={styles.infoCard}><View style={styles.statusRow}><Ionicons name="information-circle-outline" size={17} color={C.blue} /><Text style={styles.statusText}>{status}</Text></View><Text style={styles.body}>{state.language === "es" ? food.note : food.noteEn}</Text><Text style={styles.dataLabel}>{state.language === "es" ? "Datos nutricionales detallados" : "Detailed nutrition facts"}</Text><View style={styles.dataUnavailable}><RemoteNutritionProfiles food={food} language={state.language} /></View></Card>
       <View style={styles.block}><SectionTitle title={t("comparisonTitle")} /><Card><Text style={styles.body}>{t("comparisonBody")}</Text><View style={styles.contextRows}><View style={styles.contextRow}><IconTile icon="people-outline" size={34} color={C.blue} background="#13212A" /><Text style={styles.contextText}>{state.profile.familySize} · {t("people")}</Text></View><View style={styles.contextRow}><IconTile icon="wallet-outline" size={34} color={C.green} background="#10251A" /><Text style={styles.contextText}>{state.language === "es" ? "El precio cambia según tienda y región." : "Price varies by store and region."}</Text></View></View></Card></View>
       {foodConflicts.length > 0 ? <Notice body={state.language === "es" ? `Este alimento coincide con una alergia declarada (${describeAllergyConflicts(foodConflicts)}) y no se agregará a tu lista.` : `This food matches a declared allergy (${describeAllergyConflicts(foodConflicts)}) and will not be added to your list.`} tone="red" icon="warning-outline" /> : state.profile.members.some((member) => member.allergies.length > 0) ? <Notice body={t("allergyWarning")} tone="red" icon="warning-outline" /> : <Notice body={state.language === "es" ? "Las alergias confirmadas se gestionan en Perfil y nunca se infieren automáticamente." : "Confirmed allergies are managed in Profile and are never inferred automatically."} tone="blue" icon="shield-checkmark-outline" />}
       {blockedMessage ? <Notice body={blockedMessage} tone="red" icon="warning-outline" /> : null}

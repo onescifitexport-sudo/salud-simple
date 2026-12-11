@@ -43,10 +43,22 @@ function basisLabel(profile: NutrientProfile, language: Language): string {
 export function NutrientProfileView({
   profile,
   language,
+  profiles,
 }: {
   profile: NutrientProfile | null;
   language: Language;
+  /** When given, every basis profile (100 g / serving…) is rendered in order. */
+  profiles?: NutrientProfile[] | null;
 }) {
+  if (profiles && profiles.length > 0) {
+    return (
+      <View style={{ gap: 16 }}>
+        {profiles.map((entry) => (
+          <NutrientProfileView key={entry.basis} profile={entry} language={language} />
+        ))}
+      </View>
+    );
+  }
   if (!profile) {
     return (
       <Text style={styles.note}>

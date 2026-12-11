@@ -32,8 +32,8 @@ const unavailableProfile: NutrientProfile = {
 };
 
 describe("nutrition formatting", () => {
-  it("renders null values as a dash, never as 0", () => {
-    expect(formatNutrientValue(null, "g")).toBe("—");
+  it("renders null values as N/D, never as 0", () => {
+    expect(formatNutrientValue(null, "g")).toBe("N/D");
     expect(formatNutrientValue(0, "g")).toBe("0 g");
     expect(formatNutrientValue(12.5, "kcal")).toBe("12.5 kcal");
   });

@@ -45,7 +45,9 @@ export default function ProfileScreen() {
         <Text style={styles.label}>{t("yourCity")}</Text>
         <TextInput value={state.profile.city} onChangeText={(value) => updateProfile({ city: value })} style={styles.input} placeholderTextColor={C.muted} accessibilityLabel={t("yourCity")} />
         <View style={styles.fieldBlock}><Text style={styles.label}>{t("members")}</Text><View style={styles.stepper}><Pressable onPress={() => changeFamilySize(state.profile.familySize - 1)} style={styles.stepButton} accessibilityRole="button" accessibilityLabel={state.language === "es" ? "Reducir integrantes" : "Remove household member"}><Ionicons name="remove" size={18} color={C.text} /></Pressable><Text style={styles.stepValue}>{state.profile.familySize}</Text><Pressable onPress={() => changeFamilySize(state.profile.familySize + 1)} style={styles.stepButton} accessibilityRole="button" accessibilityLabel={state.language === "es" ? "Añadir integrante" : "Add household member"}><Ionicons name="add" size={18} color={C.green} /></Pressable></View></View>
-        <Text style={styles.label}>{state.language === "es" ? "Presupuesto semanal de ejemplo (MXN)" : "Sample weekly budget (MXN)"}</Text>
+        <Text style={styles.label}>{state.language === "es" ? "Moneda del hogar (código ISO, ej. MXN)" : "Household currency (ISO code, e.g. MXN)"}</Text>
+        <TextInput value={state.profile.currency} onChangeText={(value) => updateProfile({ currency: value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3) })} autoCapitalize="characters" maxLength={3} style={styles.input} accessibilityLabel={state.language === "es" ? "Moneda del hogar" : "Household currency"} />
+        <Text style={styles.label}>{state.language === "es" ? `Presupuesto semanal de ejemplo (${state.profile.currency})` : `Sample weekly budget (${state.profile.currency})`}</Text>
         <TextInput value={String(state.profile.budget)} onChangeText={(value) => updateProfile({ budget: Math.max(0, Number(value.replace(/[^0-9]/g, "")) || 0) })} keyboardType="number-pad" style={styles.input} accessibilityLabel={t("budget")} />
       </Card>
 

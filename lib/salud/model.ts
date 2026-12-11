@@ -15,9 +15,27 @@ export interface Profile {
   name: string;
   city: string;
   familySize: number;
+  /** Household currency as an ISO 4217 code (e.g. "MXN"). All amounts shown
+   *  to the household are denominated in this currency; no FX conversion is
+   *  performed because no rates are configured — values are never invented. */
+  currency: string;
   budget: number;
   members: FamilyMember[];
   useFamilyContext: boolean;
+}
+
+/** Uppercase 3-letter ISO code, falling back to MXN for anything invalid. */
+export function normalizeCurrencyCode(value: string | undefined | null): string {
+  const code = (value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : "MXN";
+}
+
+export function formatHouseholdMoney(amount: number, currency: string, language: Language): string {
+  return new Intl.NumberFormat(language === "es" ? "es-MX" : "en-US", {
+    style: "currency",
+    currency: normalizeCurrencyCode(currency),
+    maximumFractionDigits: 0,
+  }).format(amount);
 }
 
 export interface GroceryItem {
@@ -65,6 +83,7 @@ export const DEFAULT_STATE: SaludState = {
     name: "Sofía",
     city: "Ciudad de México",
     familySize: 2,
+    currency: "MXN",
     budget: 1200,
     useFamilyContext: true,
     members: [

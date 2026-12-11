@@ -5,12 +5,12 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSalud } from "@/components/salud/provider";
 import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
-import { CATEGORY_ORDER, CATEGORY_TRANSLATION } from "@/lib/salud/model";
+import { CATEGORY_ORDER, CATEGORY_TRANSLATION, formatHouseholdMoney } from "@/lib/salud/model";
 import type { GroceryCategory } from "@/lib/salud/model";
 import { displayFoodName } from "@/lib/salud/i18n";
 
-function formatAmount(amount: number, language: "es" | "en") {
-  return new Intl.NumberFormat(language === "es" ? "es-MX" : "en-US", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(amount);
+function formatAmount(amount: number, language: "es" | "en", currency: string) {
+  return formatHouseholdMoney(amount, currency, language);
 }
 
 export default function ShoppingScreen() {
@@ -43,11 +43,11 @@ export default function ShoppingScreen() {
       <Notice body={t("sampleData")} tone="yellow" icon="pricetag-outline" />
       <Card style={styles.budgetCard}>
         <View style={styles.budgetTop}>
-          <View><Text style={styles.metricLabel}>{t("budget")}</Text><Text style={styles.budgetValue}>{formatAmount(state.profile.budget, state.language)}</Text></View>
-          <View style={styles.rightMetric}><Text style={styles.metricLabel}>{t("estimated")}</Text><Text style={styles.estimateValue}>{formatAmount(estimatedTotal, state.language)}</Text></View>
+          <View><Text style={styles.metricLabel}>{t("budget")}</Text><Text style={styles.budgetValue}>{formatAmount(state.profile.budget, state.language, state.profile.currency)}</Text></View>
+          <View style={styles.rightMetric}><Text style={styles.metricLabel}>{t("estimated")}</Text><Text style={styles.estimateValue}>{formatAmount(estimatedTotal, state.language, state.profile.currency)}</Text></View>
         </View>
         <ProgressBar value={percent} color={percent > 100 ? C.yellow : C.green} />
-        <View style={styles.budgetBottom}><Text style={styles.smallStat}>{t("bought")}: {formatAmount(boughtTotal, state.language)}</Text><Text style={styles.smallStat}>{t("remaining")}: {formatAmount(uncheckedTotal, state.language)}</Text></View>
+        <View style={styles.budgetBottom}><Text style={styles.smallStat}>{t("bought")}: {formatAmount(boughtTotal, state.language, state.profile.currency)}</Text><Text style={styles.smallStat}>{t("remaining")}: {formatAmount(uncheckedTotal, state.language, state.profile.currency)}</Text></View>
       </Card>
 
       <Card style={styles.scaleCard}>
@@ -74,7 +74,7 @@ export default function ShoppingScreen() {
                   <Pressable style={styles.itemRow} onPress={() => toggleListItem(item.id)} accessibilityRole="checkbox" accessibilityState={{ checked: item.checked }}>
                     <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>{item.checked ? <Ionicons name="checkmark" size={15} color={C.greenText} /> : null}</View>
                     <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text>{(() => { const conflicts = findAllergyConflicts(item.name, state.profile.members); return conflicts.length > 0 ? <Text style={styles.itemAllergy}>{state.language === "es" ? "Posible alergia" : "Possible allergy"}: {describeAllergyConflicts(conflicts)}</Text> : null; })()}</View>
-                    <Text style={styles.itemPrice}>{item.sampleEstimate ? formatAmount(item.sampleEstimate * item.quantity, state.language) : "—"}</Text>
+                    <Text style={styles.itemPrice}>{item.sampleEstimate ? formatAmount(item.sampleEstimate * item.quantity, state.language, state.profile.currency) : "—"}</Text>
                   </Pressable>
                   {index < items.length - 1 ? <View style={styles.itemDivider} /> : null}
                 </View>

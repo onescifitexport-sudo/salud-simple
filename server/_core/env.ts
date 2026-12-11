@@ -7,4 +7,6 @@ export const ENV = {
   isProduction: process.env.NODE_ENV === "production",
   forgeApiUrl: process.env.BUILT_IN_FORGE_API_URL ?? "",
   forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
+  // Server-only: USDA FoodData Central key. Never prefix with EXPO_PUBLIC_.
+  usdaApiKey: process.env.USDA_FDC_API_KEY ?? "",
 };

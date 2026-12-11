@@ -4,11 +4,10 @@ import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { BrandHeader, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
-import { NutrientProfileView } from "@/components/salud/nutrition-profile";
+import { RemoteNutritionProfiles } from "@/components/salud/remote-nutrition";
 import { useSalud } from "@/components/salud/provider";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
-import { FOOD_NUTRITION, FOODS } from "@/lib/salud/data";
-import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
+import { FOODS } from "@/lib/salud/data";
 
 type Slot = 0 | 1 | 2;
 
@@ -100,7 +99,7 @@ export default function ComparisonScreen() {
                     : (english ? "Data unavailable" : "Dato no disponible")}
               </Text>
             </View>
-            <NutrientProfileView profile={getPrimaryProfile(getFoodNutrition(FOOD_NUTRITION, food.id))} language={state.language} />
+            <RemoteNutritionProfiles food={food} language={state.language} />
           </Card>
         ) : null)}
       </View>
