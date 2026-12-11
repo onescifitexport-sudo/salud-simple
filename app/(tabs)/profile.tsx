@@ -142,6 +142,7 @@ export default function ProfileScreen() {
     }
   };
   const services = trpc.services.status.useQuery(undefined, { retry: false, staleTime: 30_000 });
+  const aiStatus = trpc.ai.status.useQuery(undefined, { retry: false, staleTime: 30_000 });
   const [allergyText, setAllergyText] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState(state.profile.members[0]?.id ?? "");
@@ -255,6 +256,7 @@ export default function ProfileScreen() {
             );
           })}
         </Card>
+        {aiStatus.data ? <Text style={styles.helper}>{`${state.language === "es" ? "Gemini" : "Gemini"}: ${aiStatus.data.usage.model} · ${aiStatus.data.usage.requestsToday}/${aiStatus.data.usage.dailyLimit} ${state.language === "es" ? "solicitudes hoy" : "requests today"} · ${aiStatus.data.usage.tokensToday} tokens`}</Text> : null}
         <Button title={state.language === "es" ? "Volver a comprobar" : "Check again"} icon="refresh-outline" variant="secondary" onPress={() => void services.refetch()} />
         <Button title={t("clearData")} icon="trash-outline" variant="danger" onPress={() => setConfirmClear(true)} />
       </View>

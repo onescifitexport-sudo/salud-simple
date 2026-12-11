@@ -8,7 +8,7 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { searchUsdaProfiles } from "./_core/usda";
 import { searchPlaces } from "./_core/places";
 import { getServiceStatuses } from "./_core/diagnostics";
-import { generateGeminiJson, isGeminiConfigured, reserveGeminiRequest } from "./_core/gemini";
+import { generateGeminiJson, getAiUsageStats, isGeminiConfigured, reserveGeminiRequest } from "./_core/gemini";
 import {
   sanitizeLabelAnalysis,
   validateAssistantReply,
@@ -137,6 +137,9 @@ export const appRouter = router({
   ai: router({
     status: publicProcedure.query(() => ({
       available: isGeminiConfigured(),
+      // Aggregate counters only (no prompts, no family data): lets the
+      // diagnostics screen show real model usage and the daily cap state.
+      usage: getAiUsageStats(),
     })),
 
     assistantChat: publicProcedure
