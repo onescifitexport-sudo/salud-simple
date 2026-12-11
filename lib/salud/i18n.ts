@@ -88,7 +88,7 @@ const copy = {
   viewDetail: { es: "Ver ficha", en: "View details" },
   compare: { es: "Comparar", en: "Compare" },
   scanner: { es: "Escáner de súper", en: "Grocery scanner" },
-  scannerDemo: { es: "Demostración · cámara y código de barras no conectados", en: "Demo · camera and barcode are not connected" },
+  scannerDemo: { es: "Cámara real y código de barras · búsqueda en Open Food Facts", en: "Real camera and barcode · Open Food Facts lookup" },
   scanButton: { es: "Ver resultado de muestra", en: "Show sample result" },
   scanResult: { es: "Resultado ilustrativo: yogur natural. No se leyó ningún producto.", en: "Illustrative result: plain yogurt. No product was scanned." },
   allergyWarning: { es: "Si hay una alergia confirmada, verifica siempre el empaque y la etiqueta del fabricante.", en: "For a confirmed allergy, always check the package and manufacturer's label." },
