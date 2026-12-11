@@ -1,4 +1,5 @@
 import { normalizeAiConsents, type SaludState } from "./model";
+import { normalizeWellbeingEntries, normalizeWellbeingGoals } from "./wellbeing-utils";
 
 /**
  * Cross-device sync payload helpers (pure).
@@ -42,6 +43,8 @@ export function parseSyncPayload(raw: string | null | undefined): SaludState | n
   // hydration does, so a synced copy cannot smuggle in invalid consents.
   return {
     ...(candidate as SaludState),
+    wellbeing: normalizeWellbeingEntries(candidate.wellbeing),
+    goals: normalizeWellbeingGoals(candidate.goals),
     profile: {
       ...profile,
       aiConsents: normalizeAiConsents(profile.aiConsents),

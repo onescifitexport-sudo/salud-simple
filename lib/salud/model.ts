@@ -100,12 +100,48 @@ export interface CheckIn {
   savedAt: string;
 }
 
+/** One registered wellbeing record. Every numeric field is a value the
+ *  person typed in; nothing is estimated or derived here. Absent fields
+ *  stay absent and are shown as N/D, never filled in. */
+export interface WellbeingEntry {
+  id: string;
+  memberId: string;
+  date: string; // YYYY-MM-DD
+  kind: "checkin" | "body" | "activity";
+  energy?: number;
+  water?: number;
+  rest?: RestQuality;
+  habits?: HabitId[];
+  weightKg?: number;
+  waistCm?: number;
+  activityMinutes?: number;
+  activityType?: string;
+  note?: string;
+}
+
+export type WellbeingGoalKind = "weightKg" | "activityMinutesWeek" | "checkinsWeek";
+
+export interface WellbeingGoal {
+  id: string;
+  memberId: string;
+  label: string;
+  kind: WellbeingGoalKind;
+  target: number;
+  createdAt: string; // YYYY-MM-DD
+  completedAt?: string;
+}
+
 export interface SaludState {
   language: Language;
   scale: PortionScale;
   profile: Profile;
   list: GroceryItem[];
   checkIn: CheckIn | null;
+  /** Registered wellbeing history (local by default; only uploads when the
+   *  household explicitly enables sync). Oldest features keep working
+   *  without it: an empty history simply means "nothing registered yet". */
+  wellbeing: WellbeingEntry[];
+  goals: WellbeingGoal[];
   lastListUndo: GroceryItem[] | null;
 }
 
@@ -149,6 +185,8 @@ export const DEFAULT_STATE: SaludState = {
     { id: "demo-6", name: "Pechuga de pollo", category: "proteins", quantity: 1, checked: false, source: "demo", sampleEstimate: 96 },
   ],
   checkIn: null,
+  wellbeing: [],
+  goals: [],
   lastListUndo: null,
 };
 

@@ -3,11 +3,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 
 import { partitionByAllergy, type BlockedItem } from "@/lib/salud/allergy-utils";
 import { DEFAULT_STATE, STORAGE_KEY, normalizeAiConsents, normalizeCountryCode, normalizeFoodName, normalizeUnits } from "@/lib/salud/model";
-import type { CheckIn, GroceryCategory, HabitId, Language, NewGroceryItem, Profile, RestQuality, SaludState } from "@/lib/salud/model";
+import type { CheckIn, GroceryCategory, HabitId, Language, NewGroceryItem, Profile, RestQuality, SaludState, WellbeingEntry, WellbeingGoal } from "@/lib/salud/model";
 import { t } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
 import { mergeGroceryItems, toggleGroceryItem } from "@/lib/salud/list-utils";
 import { markCheckInSaved, updateCheckInDraft } from "@/lib/salud/checkin-utils";
+import { entryFromCheckIn, normalizeWellbeingEntries, normalizeWellbeingGoals, removeWellbeingEntry, removeWellbeingGoal, upsertWellbeingEntry, upsertWellbeingGoal } from "@/lib/salud/wellbeing-utils";
 
 interface SaludContextValue {
   state: SaludState;
@@ -29,6 +30,10 @@ interface SaludContextValue {
   setRest: (value: RestQuality) => void;
   toggleHabit: (id: HabitId) => void;
   saveCheckIn: () => void;
+  upsertWellbeingEntry: (entry: Omit<WellbeingEntry, "id"> & { id?: string }) => void;
+  removeWellbeingEntry: (id: string) => void;
+  upsertWellbeingGoal: (goal: Omit<WellbeingGoal, "id"> & { id?: string }) => void;
+  removeWellbeingGoal: (id: string) => void;
   resetLocalData: () => Promise<void>;
 }
 
@@ -50,6 +55,8 @@ function parseStored(value: string): SaludState {
       syncEnabled: parsed.profile?.syncEnabled === true,
     },
     list: Array.isArray(parsed.list) ? parsed.list : DEFAULT_STATE.list,
+    wellbeing: normalizeWellbeingEntries(parsed.wellbeing),
+    goals: normalizeWellbeingGoals(parsed.goals),
   };
 }
 
@@ -139,6 +146,8 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
         syncEnabled: next.profile?.syncEnabled === true,
       },
       list: Array.isArray(next.list) ? next.list : DEFAULT_STATE.list,
+      wellbeing: normalizeWellbeingEntries(next.wellbeing),
+      goals: normalizeWellbeingGoals(next.goals),
     });
   }, []);
 
@@ -180,7 +189,38 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
     habits: checkIn.habits.includes(id) ? checkIn.habits.filter((habit) => habit !== id) : [...checkIn.habits, id],
   })), [updateCheckIn]);
   const saveCheckIn = useCallback(() => {
-    setState((current) => ({ ...current, checkIn: markCheckInSaved(current.checkIn) }));
+    setState((current) => {
+      const saved = markCheckInSaved(current.checkIn);
+      const memberId = current.profile.members[0]?.id;
+      const entry = memberId ? entryFromCheckIn(saved, memberId, `checkin-${memberId}-${saved.date}`) : null;
+      return {
+        ...current,
+        checkIn: saved,
+        wellbeing: entry ? upsertWellbeingEntry(current.wellbeing ?? [], entry) : current.wellbeing,
+      };
+    });
+  }, []);
+
+  const upsertWellbeingEntryAction = useCallback((input: Omit<WellbeingEntry, "id"> & { id?: string }) => {
+    setState((current) => ({
+      ...current,
+      wellbeing: upsertWellbeingEntry(current.wellbeing ?? [], normalizeWellbeingEntries([{ ...input, id: input.id ?? newId() }])[0] ?? { ...input, id: input.id ?? newId() }),
+    }));
+  }, []);
+
+  const removeWellbeingEntryAction = useCallback((id: string) => {
+    setState((current) => ({ ...current, wellbeing: removeWellbeingEntry(current.wellbeing ?? [], id) }));
+  }, []);
+
+  const upsertWellbeingGoalAction = useCallback((input: Omit<WellbeingGoal, "id"> & { id?: string }) => {
+    setState((current) => ({
+      ...current,
+      goals: upsertWellbeingGoal(current.goals ?? [], normalizeWellbeingGoals([{ ...input, id: input.id ?? newId() }])[0] ?? { ...input, id: input.id ?? newId() }),
+    }));
+  }, []);
+
+  const removeWellbeingGoalAction = useCallback((id: string) => {
+    setState((current) => ({ ...current, goals: removeWellbeingGoal(current.goals ?? [], id) }));
   }, []);
 
   const resetLocalData = useCallback(async () => {
@@ -207,8 +247,12 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
     setRest,
     toggleHabit,
     saveCheckIn,
+    upsertWellbeingEntry: upsertWellbeingEntryAction,
+    removeWellbeingEntry: removeWellbeingEntryAction,
+    upsertWellbeingGoal: upsertWellbeingGoalAction,
+    removeWellbeingGoal: removeWellbeingGoalAction,
     resetLocalData,
-  }), [state, hydrated, setLanguage, setScale, addToList, addManualItem, toggleListItem, undoListChange, updateProfile, replaceState, addAllergy, removeAllergy, setEnergy, setWater, setRest, toggleHabit, saveCheckIn, resetLocalData]);
+  }), [state, hydrated, setLanguage, setScale, addToList, addManualItem, toggleListItem, undoListChange, updateProfile, replaceState, addAllergy, removeAllergy, setEnergy, setWater, setRest, toggleHabit, saveCheckIn, upsertWellbeingEntryAction, removeWellbeingEntryAction, upsertWellbeingGoalAction, removeWellbeingGoalAction, resetLocalData]);
 
   return <SaludContext.Provider value={value}>{children}</SaludContext.Provider>;
 }
