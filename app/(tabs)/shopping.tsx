@@ -6,6 +6,7 @@ import { useSalud } from "@/components/salud/provider";
 import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { CATEGORY_ORDER, CATEGORY_TRANSLATION, formatHouseholdMoney } from "@/lib/salud/model";
+import { isMeatName, vegetarianMembers } from "@/lib/salud/family-utils";
 import type { GroceryCategory } from "@/lib/salud/model";
 import { displayFoodName } from "@/lib/salud/i18n";
 
@@ -73,7 +74,7 @@ export default function ShoppingScreen() {
                 <View key={item.id}>
                   <Pressable style={styles.itemRow} onPress={() => toggleListItem(item.id)} accessibilityRole="checkbox" accessibilityState={{ checked: item.checked }}>
                     <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>{item.checked ? <Ionicons name="checkmark" size={15} color={C.greenText} /> : null}</View>
-                    <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text>{(() => { const conflicts = findAllergyConflicts(item.name, state.profile.members); return conflicts.length > 0 ? <Text style={styles.itemAllergy}>{state.language === "es" ? "Posible alergia" : "Possible allergy"}: {describeAllergyConflicts(conflicts)}</Text> : null; })()}</View>
+                    <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text>{(() => { const conflicts = findAllergyConflicts(item.name, state.profile.members); return conflicts.length > 0 ? <Text style={styles.itemAllergy}>{state.language === "es" ? "Posible alergia" : "Possible allergy"}: {describeAllergyConflicts(conflicts)}</Text> : null; })()}{vegetarianMembers(state.profile).length > 0 && isMeatName(item.name) ? <Text style={styles.itemVegetarian}>{state.language === "es" ? "No vegetariano" : "Not vegetarian"}</Text> : null}</View>
                     <Text style={styles.itemPrice}>{item.sampleEstimate ? formatAmount(item.sampleEstimate * item.quantity, state.language, state.profile.currency) : "—"}</Text>
                   </Pressable>
                   {index < items.length - 1 ? <View style={styles.itemDivider} /> : null}
@@ -124,6 +125,7 @@ const styles = StyleSheet.create({
   itemChecked: { color: C.muted, textDecorationLine: "line-through" },
   itemQty: { color: C.muted, fontSize: 10 },
   itemAllergy: { color: C.red, fontSize: 10, fontWeight: "700" },
+  itemVegetarian: { color: C.green, fontSize: 10, fontWeight: "700" },
   itemPrice: { color: C.muted, fontSize: 12, fontWeight: "600" },
   itemDivider: { height: 1, backgroundColor: C.outline, marginLeft: 33 },
   emptyText: { color: C.muted, fontSize: 13, lineHeight: 20, textAlign: "center" },

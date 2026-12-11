@@ -5,13 +5,16 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, C, Card, Notice, Page, PageTitle } from "@/components/salud/ui";
+import { hasAiConsent } from "@/lib/salud/family-utils";
 
 export default function AssistantScreen() {
   const router = useRouter();
   const { state, t } = useSalud();
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState<string[]>([]);
+  const assistantConsent = hasAiConsent(state.profile, "assistant");
   const send = (value = draft) => {
+    if (!assistantConsent) return;
     const clean = value.trim();
     if (!clean) return;
     setSent((current) => [...current, clean]);
@@ -30,9 +33,10 @@ export default function AssistantScreen() {
       <BrandHeader onBack={() => router.back()} />
       <PageTitle title={t("assistantTitle")} eyebrow={t("preparing")} subtitle={t("assistantBody")} />
       <Notice title={t("preparing")} body={t("pendingIntegrations")} tone="yellow" icon="sparkles-outline" />
+      {!assistantConsent ? <Notice body={state.language === "es" ? "El asistente con IA está desactivado. Activa solo ese consentimiento en Perfil → Privacidad para usarlo." : "The AI assistant is off. Enable only that consent in Profile → Privacy to use it."} tone="blue" icon="lock-closed-outline" /> : null}
       <Card style={styles.greetingCard}>
         <View style={styles.avatar}><Ionicons name="sparkles" color={C.blue} size={20} /></View>
-        <Text style={styles.greeting}>{state.language === "es" ? `Hola, ${state.profile.name || "amiga/o"}.` : `Hi, ${state.profile.name || "there"}.`}</Text>
+        <Text style={styles.greeting}>{state.language === "es" ? `Hola, ${state.profile.useFamilyContext ? state.profile.name || "amiga/o" : "amiga/o"}.` : `Hi, ${state.profile.useFamilyContext ? state.profile.name || "there" : "there"}.`}</Text>
         <Text style={styles.greetingBody}>{t("assistantBody")}</Text>
       </Card>
       <Text style={styles.sectionLabel}>{t("quickTopics")}</Text>

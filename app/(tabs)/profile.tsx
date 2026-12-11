@@ -3,8 +3,18 @@ import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
-import type { FamilyMember } from "@/lib/salud/model";
+import { AI_CONSENT_KEYS } from "@/lib/salud/model";
+import type { AiConsentKey, FamilyMember } from "@/lib/salud/model";
+import { memberIsVegetarian } from "@/lib/salud/family-utils";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+
+const CONSENT_LABELS: Record<AiConsentKey, { es: string; en: string }> = {
+  assistant: { es: "Asistente con IA", en: "AI assistant" },
+  labelReading: { es: "Lectura de etiquetas", en: "Label reading" },
+  menuSuggestions: { es: "Sugerencias de menús", en: "Menu suggestions" },
+  shoppingOptimization: { es: "Optimización de compras", en: "Shopping optimization" },
+  wellbeingAnalysis: { es: "Análisis de bienestar", en: "Wellbeing analysis" },
+};
 
 export default function ProfileScreen() {
   const { state, t, setLanguage, updateProfile, addAllergy, removeAllergy, resetLocalData } = useSalud();
@@ -12,13 +22,14 @@ export default function ProfileScreen() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState(state.profile.members[0]?.id ?? "");
   const member = state.profile.members.find((item) => item.id === selectedMemberId) ?? state.profile.members[0];
-  const preferences = member?.preferences ?? [];
-  const vegetarian = preferences.includes("Vegetariana");
+  const vegetarian = member ? memberIsVegetarian(member) : false;
 
   const togglePreference = () => {
     if (!member) return;
-    updateProfile({ members: state.profile.members.map((item) => item.id === member.id ? { ...item, preferences: vegetarian ? item.preferences.filter((value) => value !== "Vegetariana") : [...item.preferences, "Vegetariana"] } : item) });
+    updateProfile({ members: state.profile.members.map((item) => item.id === member.id ? { ...item, preferences: vegetarian ? item.preferences.filter((value) => !["vegetariana", "vegetarian"].includes(value.trim().toLowerCase())) : [...item.preferences, "Vegetariana"] } : item) });
   };
+  const toggleFamilyContext = () => updateProfile({ useFamilyContext: !state.profile.useFamilyContext });
+  const toggleAiConsent = (key: AiConsentKey) => updateProfile({ aiConsents: { ...state.profile.aiConsents, [key]: !state.profile.aiConsents[key] } });
   const addCurrentAllergy = () => {
     if (member && allergyText.trim()) addAllergy(member.id, allergyText);
     setAllergyText("");
@@ -62,6 +73,8 @@ export default function ProfileScreen() {
         </Card>
         <SectionTitle title={t("preferences")} />
         <Chip title={t("vegetarian")} icon="leaf-outline" active={vegetarian} onPress={togglePreference} style={styles.preferenceChip} />
+        <Text style={styles.helper}>{state.language === "es" ? "Contexto familiar: aplica preferencias del hogar en menús, lista y recomendaciones. Las alergias se protegen siempre." : "Family context: applies household preferences in menus, list and recommendations. Allergies are always protected."}</Text>
+        <Chip title={state.language === "es" ? "Usar contexto familiar" : "Use family context"} icon="people-outline" active={state.profile.useFamilyContext} onPress={toggleFamilyContext} style={styles.preferenceChip} />
       </View>
 
       <View style={styles.sectionBlock}>
@@ -72,6 +85,8 @@ export default function ProfileScreen() {
       <View style={styles.sectionBlock}>
         <SectionTitle title={t("privacy")} />
         <Notice title={t("localOnly")} body={t("localOnlyBody")} tone="green" icon="phone-portrait-outline" />
+        <Text style={styles.helper}>{state.language === "es" ? "Consentimientos de IA: independientes. Cada uno se activa por separado y ninguno viene activado." : "AI consents: independent. Each one is enabled separately and none comes enabled."}</Text>
+        <View style={styles.chipWrap}>{AI_CONSENT_KEYS.map((key) => <Chip key={key} title={CONSENT_LABELS[key][state.language]} icon="sparkles-outline" active={state.profile.aiConsents[key]} onPress={() => toggleAiConsent(key)} style={styles.preferenceChip} />)}</View>
         <Button title={t("clearData")} icon="trash-outline" variant="danger" onPress={() => setConfirmClear(true)} />
       </View>
 

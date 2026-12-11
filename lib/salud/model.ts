@@ -22,6 +22,25 @@ export interface Profile {
   budget: number;
   members: FamilyMember[];
   useFamilyContext: boolean;
+  /** Five independent AI purposes. Each requires its own explicit opt-in;
+   *  none is bundled with another, and all default to denied. */
+  aiConsents: Record<AiConsentKey, boolean>;
+}
+
+export type AiConsentKey = "assistant" | "labelReading" | "menuSuggestions" | "shoppingOptimization" | "wellbeingAnalysis";
+
+export const AI_CONSENT_KEYS: AiConsentKey[] = [
+  "assistant", "labelReading", "menuSuggestions", "shoppingOptimization", "wellbeingAnalysis",
+];
+
+export const DEFAULT_AI_CONSENTS: Record<AiConsentKey, boolean> = {
+  assistant: false, labelReading: false, menuSuggestions: false,
+  shoppingOptimization: false, wellbeingAnalysis: false,
+};
+
+/** Fill missing/invalid consent flags with denied, keeping granted ones. */
+export function normalizeAiConsents(value: Partial<Record<AiConsentKey, unknown>> | undefined | null): Record<AiConsentKey, boolean> {
+  return Object.fromEntries(AI_CONSENT_KEYS.map((key) => [key, value?.[key] === true])) as Record<AiConsentKey, boolean>;
 }
 
 /** Uppercase 3-letter ISO code, falling back to MXN for anything invalid. */
@@ -86,6 +105,7 @@ export const DEFAULT_STATE: SaludState = {
     currency: "MXN",
     budget: 1200,
     useFamilyContext: true,
+    aiConsents: { ...DEFAULT_AI_CONSENTS },
     members: [
       {
         id: "member-1",

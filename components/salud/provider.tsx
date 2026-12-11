@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { partitionByAllergy, type BlockedItem } from "@/lib/salud/allergy-utils";
-import { DEFAULT_STATE, STORAGE_KEY, normalizeFoodName } from "@/lib/salud/model";
+import { DEFAULT_STATE, STORAGE_KEY, normalizeAiConsents, normalizeFoodName } from "@/lib/salud/model";
 import type { CheckIn, GroceryCategory, HabitId, Language, NewGroceryItem, Profile, RestQuality, SaludState } from "@/lib/salud/model";
 import { t } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
@@ -39,7 +39,11 @@ function parseStored(value: string): SaludState {
   return {
     ...DEFAULT_STATE,
     ...parsed,
-    profile: { ...DEFAULT_STATE.profile, ...parsed.profile },
+    profile: {
+      ...DEFAULT_STATE.profile,
+      ...parsed.profile,
+      aiConsents: normalizeAiConsents(parsed.profile?.aiConsents),
+    },
     list: Array.isArray(parsed.list) ? parsed.list : DEFAULT_STATE.list,
   };
 }
