@@ -6,7 +6,25 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { searchUsdaProfiles } from "./_core/usda";
 import { searchPlaces } from "./_core/places";
+import { getServiceStatuses } from "./_core/diagnostics";
+import { allowRequest } from "./_core/ratelimit";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+
+// Per-IP request budget for the paid/quota-limited provider proxies. The
+// client already degrades gracefully (local fallback), so a 429 here never
+// breaks the app — it just stops repeat billing from one client.
+const SEARCH_LIMIT_PER_MINUTE = 30;
+
+function clientId(req: { ip?: string; socket?: { remoteAddress?: string } }): string {
+  return req.ip ?? req.socket?.remoteAddress ?? "unknown";
+}
+
+function enforceSearchLimit(req: Parameters<typeof clientId>[0], namespace: string): void {
+  if (!allowRequest(namespace, clientId(req), SEARCH_LIMIT_PER_MINUTE)) {
+    throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many lookups; slow down a moment." });
+  }
+}
 
 export const appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -30,7 +48,10 @@ export const appRouter = router({
     // the client. Returns no profiles (available:false) when unconfigured.
     searchUsda: publicProcedure
       .input(z.object({ query: z.string().trim().min(1).max(100) }))
-      .query(({ input }) => searchUsdaProfiles(input.query)),
+      .query(({ input, ctx }) => {
+        enforceSearchLimit(ctx.req, "usda");
+        return searchUsdaProfiles(input.query);
+      }),
   }),
 
   places: router({
@@ -51,9 +72,16 @@ export const appRouter = router({
             .optional(),
         }),
       )
-      .query(({ input }) =>
-        searchPlaces({ query: input.query, languageCode: input.languageCode, bias: input.bias ?? null }),
-      ),
+      .query(({ input, ctx }) => {
+        enforceSearchLimit(ctx.req, "places");
+        return searchPlaces({ query: input.query, languageCode: input.languageCode, bias: input.bias ?? null });
+      }),
+  }),
+
+  services: router({
+    // Independent connectivity state per provider (connected / not_configured
+    // / error / offline). Probes are minimal and cached 60 s server-side.
+    status: publicProcedure.query(() => getServiceStatuses()),
   }),
 
   // TODO: add feature routers here, e.g.

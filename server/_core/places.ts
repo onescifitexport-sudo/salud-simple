@@ -40,10 +40,48 @@ export interface PlacesSearchInput {
   bias?: { latitude: number; longitude: number } | null;
 }
 
-export async function searchPlaces(
-  input: PlacesSearchInput,
-): Promise<{ available: boolean; places: PlaceResult[] }> {
+type PlacesSearchResult = { available: boolean; places: PlaceResult[] };
+
+// Ephemeral in-memory cache (5 min), memory only — never persisted to disk or
+// a database. Repeated identical searches (remounts, retries, two family
+// members looking up the same thing) reuse the result instead of re-billing
+// Google. Entries expire on their own; nothing is retained beyond the TTL,
+// which keeps this well inside Google Maps Platform caching restrictions.
+const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_MAX = 100;
+const cache = new Map<string, { value: PlacesSearchResult; expiresAt: number }>();
+
+function placesCacheKey(input: PlacesSearchInput): string {
+  const bias = input.bias
+    ? `${input.bias.latitude.toFixed(2)},${input.bias.longitude.toFixed(2)}`
+    : "none";
+  return `${input.query.trim().toLowerCase()}|${input.languageCode}|${bias}`;
+}
+
+function cacheGet(key: string): PlacesSearchResult | null {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function cacheSet(key: string, value: PlacesSearchResult): void {
+  if (cache.size >= CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest) cache.delete(oldest);
+  }
+  cache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+export async function searchPlaces(input: PlacesSearchInput): Promise<PlacesSearchResult> {
   if (!ENV.googleMapsApiKey) return { available: false, places: [] };
+
+  const cacheKey = placesCacheKey(input);
+  const cached = cacheGet(cacheKey);
+  if (cached) return cached;
 
   const body: Record<string, unknown> = {
     textQuery: input.query,
@@ -77,7 +115,9 @@ export async function searchPlaces(
     const places = (data.places ?? [])
       .map(placeFromApi)
       .filter((p): p is PlaceResult => p !== null);
-    return { available: true, places };
+    const result: PlacesSearchResult = { available: true, places };
+    cacheSet(cacheKey, result);
+    return result;
   } catch {
     return { available: false, places: [] };
   } finally {

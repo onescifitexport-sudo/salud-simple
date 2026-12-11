@@ -6,6 +6,8 @@ import { useSalud } from "@/components/salud/provider";
 import { AI_CONSENT_KEYS } from "@/lib/salud/model";
 import type { AiConsentKey, FamilyMember } from "@/lib/salud/model";
 import { memberIsVegetarian } from "@/lib/salud/family-utils";
+import { trpc } from "@/lib/trpc";
+import type { ServiceState } from "@/server/_core/diagnostics";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
 
 const CONSENT_LABELS: Record<AiConsentKey, { es: string; en: string }> = {
@@ -16,8 +18,22 @@ const CONSENT_LABELS: Record<AiConsentKey, { es: string; en: string }> = {
   wellbeingAnalysis: { es: "Análisis de bienestar", en: "Wellbeing analysis" },
 };
 
+const SERVICE_STATE_LABELS: Record<ServiceState, { es: string; en: string; color: string }> = {
+  connected: { es: "Conectado", en: "Connected", color: C.green },
+  not_configured: { es: "Sin configuración en el servidor", en: "Not configured on the server", color: C.yellow },
+  error: { es: "Error del servicio", en: "Service error", color: C.red },
+  offline: { es: "Sin conexión", en: "Offline", color: C.muted },
+};
+
+const SERVICE_ROWS: { id: "usda" | "places" | "openFoodFacts"; es: string; en: string }[] = [
+  { id: "usda", es: "USDA FoodData Central (nutrición verificada)", en: "USDA FoodData Central (verified nutrition)" },
+  { id: "places", es: "Google Places (localizador)", en: "Google Places (locator)" },
+  { id: "openFoodFacts", es: "Open Food Facts (escáner)", en: "Open Food Facts (scanner)" },
+];
+
 export default function ProfileScreen() {
   const { state, t, setLanguage, updateProfile, addAllergy, removeAllergy, resetLocalData } = useSalud();
+  const services = trpc.services.status.useQuery(undefined, { retry: false, staleTime: 30_000 });
   const [allergyText, setAllergyText] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState(state.profile.members[0]?.id ?? "");
@@ -87,6 +103,26 @@ export default function ProfileScreen() {
         <Notice title={t("localOnly")} body={t("localOnlyBody")} tone="green" icon="phone-portrait-outline" />
         <Text style={styles.helper}>{state.language === "es" ? "Consentimientos de IA: independientes. Cada uno se activa por separado y ninguno viene activado." : "AI consents: independent. Each one is enabled separately and none comes enabled."}</Text>
         <View style={styles.chipWrap}>{AI_CONSENT_KEYS.map((key) => <Chip key={key} title={CONSENT_LABELS[key][state.language]} icon="sparkles-outline" active={state.profile.aiConsents[key]} onPress={() => toggleAiConsent(key)} style={styles.preferenceChip} />)}</View>
+        <SectionTitle title={state.language === "es" ? "Estado de los servicios" : "Service status"} />
+        <Text style={styles.helper}>{state.language === "es" ? "Diagnóstico independiente por servicio. «Sin configuración» significa que falta la clave solo-servidor en el despliegue; los datos de ese servicio se muestran como N/D o no disponibles, nunca inventados." : "Independent per-service diagnostics. \"Not configured\" means the server-only key is missing from the deployment; that service's data is shown as N/D or unavailable, never invented."}</Text>
+        <Card style={styles.serviceCard}>
+          {services.isPending ? <Text style={styles.helper}>{state.language === "es" ? "Comprobando…" : "Checking…"}</Text> : null}
+          {services.isError ? <Text style={[styles.helper, { color: C.red }]}>{state.language === "es" ? "No se pudo contactar con el servidor de diagnóstico." : "Could not reach the diagnostics server."}</Text> : null}
+          {SERVICE_ROWS.map((row) => {
+            const status = services.data?.[row.id];
+            const meta = status ? SERVICE_STATE_LABELS[status.state] : null;
+            return (
+              <View key={row.id} style={styles.serviceRow}>
+                <View style={[styles.serviceDot, { backgroundColor: meta ? meta.color : C.muted }]} />
+                <View style={styles.serviceText}>
+                  <Text style={styles.serviceName}>{state.language === "es" ? row.es : row.en}</Text>
+                  <Text style={[styles.serviceState, meta ? { color: meta.color } : undefined]}>{meta ? (state.language === "es" ? meta.es : meta.en) : "—"}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </Card>
+        <Button title={state.language === "es" ? "Volver a comprobar" : "Check again"} icon="refresh-outline" variant="secondary" onPress={() => void services.refetch()} />
         <Button title={t("clearData")} icon="trash-outline" variant="danger" onPress={() => setConfirmClear(true)} />
       </View>
 
@@ -102,5 +138,6 @@ const styles = StyleSheet.create({
   fieldBlock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 }, stepper: { flexDirection: "row", alignItems: "center", gap: 18, backgroundColor: C.surface2, borderRadius: 99, padding: 4 }, stepButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" }, stepValue: { minWidth: 20, textAlign: "center", color: C.text, fontWeight: "700", fontSize: 15 },
   sectionBlock: { gap: 10 }, helper: { color: C.muted, fontSize: 11, lineHeight: 17, marginTop: -5 }, memberPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, memberChip: { minHeight: 33 }, innerCard: { gap: 10, backgroundColor: "rgba(25, 29, 38, 0.70)", borderColor: "rgba(190, 205, 230, 0.18)" }, memberName: { color: C.text, fontWeight: "700", fontSize: 13 }, noAllergy: { color: C.muted, fontSize: 12, lineHeight: 18 }, chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#2E1010", borderWidth: 1, borderColor: "#612222", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 7 }, allergyText: { color: C.text, fontSize: 11, fontWeight: "600" },
   addAllergyRow: { flexDirection: "row", gap: 7 }, allergyInput: { flex: 1, minHeight: 42, borderWidth: 1, borderColor: C.outline, backgroundColor: C.surface2, color: C.text, borderRadius: 13, paddingHorizontal: 11, fontSize: 13 }, smallAdd: { minHeight: 42, paddingHorizontal: 11 }, preferenceChip: { alignSelf: "flex-start", minHeight: 42 }, languageRow: { flexDirection: "row", gap: 8 }, languageChip: { flex: 1, minHeight: 45 },
+  serviceCard: { gap: 10, paddingVertical: 14 }, serviceRow: { flexDirection: "row", alignItems: "center", gap: 10 }, serviceDot: { width: 10, height: 10, borderRadius: 5 }, serviceText: { flex: 1 }, serviceName: { color: C.text, fontSize: 13, fontWeight: "700" }, serviceState: { color: C.muted, fontSize: 11, fontWeight: "600" },
   modalBackdrop: { flex: 1, backgroundColor: "#000000B8", justifyContent: "center", padding: 24 }, modalCard: { backgroundColor: C.surface2, borderColor: C.outline2, borderWidth: 1, borderRadius: 24, padding: 21, gap: 13 }, modalIcon: { width: 44, height: 44, borderRadius: 15, backgroundColor: "#2E1010", alignItems: "center", justifyContent: "center" }, modalTitle: { color: C.text, fontSize: 19, fontWeight: "700" }, modalBody: { color: C.muted, fontSize: 13, lineHeight: 20 }, modalActions: { flexDirection: "row", gap: 9, marginTop: 3 }, modalButton: { flex: 1, paddingHorizontal: 8 },
 });
