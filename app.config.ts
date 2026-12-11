@@ -106,6 +106,12 @@ const config: ExpoConfig = {
     "expo-asset",
     "expo-router",
     [
+      "expo-camera",
+      {
+        cameraPermission: "Allow $(PRODUCT_NAME) to use the camera to scan product barcodes.",
+      },
+    ],
+    [
       "expo-audio",
       {
         microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone.",
