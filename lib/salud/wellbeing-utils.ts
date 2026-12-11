@@ -18,8 +18,8 @@ import { todayKey } from "./model";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HABIT_IDS: HabitId[] = ["walk", "veggies", "water", "sleep"];
-const ENTRY_KINDS = ["checkin", "body", "activity"] as const;
-const GOAL_KINDS: WellbeingGoalKind[] = ["weightKg", "activityMinutesWeek", "checkinsWeek"];
+const ENTRY_KINDS = ["checkin", "body"] as const;
+const GOAL_KINDS: WellbeingGoalKind[] = ["weightKg", "checkinsWeek"];
 
 export function isValidDateKey(value: unknown): value is string {
   if (typeof value !== "string" || !DATE_RE.test(value)) return false;
@@ -68,10 +68,6 @@ export function normalizeWellbeingEntries(value: unknown): WellbeingEntry[] {
       entry.weightKg = finiteInRange(r.weightKg, 20, 500);
       entry.waistCm = finiteInRange(r.waistCm, 30, 300);
       if (entry.weightKg === undefined && entry.waistCm === undefined) continue;
-    } else {
-      entry.activityMinutes = finiteInRange(r.activityMinutes, 0, 1440);
-      entry.activityType = cleanText(r.activityType, 60);
-      if (entry.activityMinutes === undefined && !entry.activityType) continue;
     }
     entry.note = cleanText(r.note, 200);
     byId.set(id, entry);
@@ -159,8 +155,6 @@ export interface WellbeingSummary {
   days: number;
   checkinDays: number;
   avgEnergy: number | null;
-  totalActivityMinutes: number;
-  activityDays: number;
   habitCounts: Record<HabitId, number>;
   latestWeightKg: number | null;
   latestWaistCm: number | null;
@@ -174,7 +168,6 @@ export function summarizeWellbeing(entries: WellbeingEntry[], memberId: string, 
   const mine = entriesForMember(entries, memberId).filter((e) => range.has(e.date));
   const checkins = mine.filter((e) => e.kind === "checkin");
   const energies = checkins.map((e) => e.energy).filter((v): v is number => v !== undefined);
-  const activities = mine.filter((e) => e.kind === "activity");
   const bodies = mine.filter((e) => e.kind === "body").sort((a, b) => (a.date < b.date ? -1 : 1));
   const weights = bodies.map((e) => e.weightKg).filter((v): v is number => v !== undefined);
   const waists = bodies.map((e) => e.waistCm).filter((v): v is number => v !== undefined);
@@ -184,8 +177,6 @@ export function summarizeWellbeing(entries: WellbeingEntry[], memberId: string, 
     days,
     checkinDays: checkins.length,
     avgEnergy: energies.length ? Math.round((energies.reduce((a, b) => a + b, 0) / energies.length) * 10) / 10 : null,
-    totalActivityMinutes: activities.reduce((sum, e) => sum + (e.activityMinutes ?? 0), 0),
-    activityDays: new Set(activities.map((e) => e.date)).size,
     habitCounts,
     latestWeightKg: weights.length ? weights[weights.length - 1] : null,
     latestWaistCm: waists.length ? waists[waists.length - 1] : null,
@@ -214,7 +205,7 @@ export function goalProgress(goal: WellbeingGoal, entries: WellbeingEntry[], end
     return { current, target: goal.target, met: current !== null && current <= goal.target };
   }
   const summary = summarizeWellbeing(entries, goal.memberId, endKey, 7);
-  const current = goal.kind === "activityMinutesWeek" ? summary.totalActivityMinutes : summary.checkinDays;
+  const current = summary.checkinDays;
   return { current, target: goal.target, met: current >= goal.target };
 }
 
@@ -246,8 +237,6 @@ export function buildWellbeingReport(input: {
     "",
     `${es ? "Días con check-in" : "Check-in days"}: ${summary.checkinDays}/${summary.days}`,
     `${es ? "Energía promedio (1–10)" : "Average energy (1–10)"}: ${fmtNum(summary.avgEnergy)}`,
-    `${es ? "Actividad total (min)" : "Total activity (min)"}: ${fmtNum(summary.totalActivityMinutes)}`,
-    `${es ? "Días con actividad" : "Activity days"}: ${summary.activityDays}`,
     `${es ? "Peso más reciente (kg)" : "Latest weight (kg)"}: ${fmtNum(summary.latestWeightKg)}`,
     `${es ? "Cambio de peso en el periodo (kg)" : "Weight change in period (kg)"}: ${fmtNum(summary.weightChangeKg)}`,
     `${es ? "Cintura más reciente (cm)" : "Latest waist (cm)"}: ${fmtNum(summary.latestWaistCm)}`,
@@ -272,8 +261,6 @@ export function buildWellbeingReport(input: {
     if (e.habits?.length) parts.push(`habits ${e.habits.join(",")}`);
     if (e.weightKg !== undefined) parts.push(`${e.weightKg} kg`);
     if (e.waistCm !== undefined) parts.push(`${e.waistCm} cm`);
-    if (e.activityMinutes !== undefined) parts.push(`${e.activityMinutes} min`);
-    if (e.activityType) parts.push(e.activityType);
     if (e.note) parts.push(`"${e.note}"`);
     lines.push(`- ${parts.join(" · ")}`);
   }

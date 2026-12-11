@@ -36,14 +36,13 @@ describe("wellbeing normalization (registered data only)", () => {
     expect(out[0].energy).toBe(7);
   });
 
-  it("keeps body and activity metrics within sane ranges and drops the rest", () => {
+  it("keeps body metrics within sane ranges and drops the rest", () => {
     const out = normalizeWellbeingEntries([
       { id: "w", memberId: m1, date: "2026-12-09", kind: "body", weightKg: 70.5, waistCm: 82 },
-      { id: "x", memberId: m1, date: "2026-12-10", kind: "activity", activityMinutes: 30, activityType: "  caminar " },
+      { id: "x", memberId: m1, date: "2026-12-10", kind: "activity", activityMinutes: 30 },
     ]);
-    expect(out.map((e) => e.id)).toEqual(["w", "x"]);
+    expect(out.map((e) => e.id)).toEqual(["w"]);
     expect(out[0].weightKg).toBe(70.5);
-    expect(out[1].activityType).toBe("caminar");
   });
 
   it("normalizes goals and drops invalid ones", () => {
@@ -86,7 +85,7 @@ describe("correction semantics", () => {
 
 describe("weekly/monthly summaries from registered entries only", () => {
   const entries: WellbeingEntry[] = [
-    entry({ id: "1", date: "2026-12-04", kind: "activity", activityMinutes: 20, energy: undefined }),
+    entry({ id: "1", date: "2026-12-04", kind: "body", waistCm: 90, energy: undefined }),
     entry({ id: "2", date: "2026-12-08", energy: 8, habits: ["walk", "sleep"] }),
     entry({ id: "3", date: "2026-12-10", energy: 6, habits: ["walk"] }),
     entry({ id: "4", date: "2026-12-05", kind: "body", weightKg: 71, energy: undefined }),
@@ -99,7 +98,6 @@ describe("weekly/monthly summaries from registered entries only", () => {
     const s = summarizeWellbeing(entries, m1, "2026-12-10", 7);
     expect(s.checkinDays).toBe(2);
     expect(s.avgEnergy).toBe(7);
-    expect(s.totalActivityMinutes).toBe(20);
     expect(s.habitCounts.walk).toBe(2);
     expect(s.habitCounts.sleep).toBe(1);
     expect(s.latestWeightKg).toBe(70.2);

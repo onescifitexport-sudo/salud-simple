@@ -107,19 +107,17 @@ export interface WellbeingEntry {
   id: string;
   memberId: string;
   date: string; // YYYY-MM-DD
-  kind: "checkin" | "body" | "activity";
+  kind: "checkin" | "body";
   energy?: number;
   water?: number;
   rest?: RestQuality;
   habits?: HabitId[];
   weightKg?: number;
   waistCm?: number;
-  activityMinutes?: number;
-  activityType?: string;
   note?: string;
 }
 
-export type WellbeingGoalKind = "weightKg" | "activityMinutesWeek" | "checkinsWeek";
+export type WellbeingGoalKind = "weightKg" | "checkinsWeek";
 
 export interface WellbeingGoal {
   id: string;

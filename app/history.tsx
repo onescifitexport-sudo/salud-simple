@@ -41,14 +41,12 @@ export default function HistoryScreen() {
   const [date, setDate] = useState(todayKey());
   const [weight, setWeight] = useState("");
   const [waist, setWaist] = useState("");
-  const [minutes, setMinutes] = useState("");
-  const [activityType, setActivityType] = useState("");
   const [note, setNote] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [goalLabel, setGoalLabel] = useState("");
-  const [goalKind, setGoalKind] = useState<WellbeingGoalKind>("activityMinutesWeek");
+  const [goalKind, setGoalKind] = useState<WellbeingGoalKind>("checkinsWeek");
   const [goalTarget, setGoalTarget] = useState("");
   const [confirmGoalId, setConfirmGoalId] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
@@ -69,11 +67,9 @@ export default function HistoryScreen() {
     const dayEntries = entries.filter((e) => e.date === key);
     return {
       key,
-      minutes: dayEntries.filter((e) => e.kind === "activity").reduce((s, e) => s + (e.activityMinutes ?? 0), 0),
       energy: dayEntries.find((e) => e.kind === "checkin")?.energy ?? null,
     };
   });
-  const maxMinutes = Math.max(1, ...perDay.map((d) => d.minutes));
   const weightMin = weights.length ? Math.min(...weights.map((w) => w.weightKg)) : 0;
   const weightMax = weights.length ? Math.max(...weights.map((w) => w.weightKg)) : 1;
 
@@ -82,8 +78,6 @@ export default function HistoryScreen() {
     setError(null);
     setWeight("");
     setWaist("");
-    setMinutes("");
-    setActivityType("");
     setNote("");
     setDate(todayKey());
   }
@@ -101,25 +95,12 @@ export default function HistoryScreen() {
     resetForm();
   }
 
-  function saveActivity() {
-    if (!selected) return;
-    if (!isValidDateKey(date)) return setError(es ? "La fecha debe tener formato AAAA-MM-DD." : "Date must use YYYY-MM-DD format.");
-    const activityMinutes = parseDecimal(minutes);
-    if (activityMinutes === undefined && !activityType.trim()) return setError(es ? "Escribe los minutos o el tipo de actividad." : "Enter minutes or the activity type.");
-    upsertWellbeingEntry({
-      ...(editingId ? { id: editingId } : {}),
-      memberId: selected.id, date, kind: "activity", activityMinutes, activityType: activityType.trim() || undefined, note: note.trim() || undefined,
-    });
-    resetForm();
-  }
 
   function startEdit(entry: WellbeingEntry) {
     setEditingId(entry.id);
     setDate(entry.date);
     setWeight(entry.weightKg !== undefined ? String(entry.weightKg) : "");
     setWaist(entry.waistCm !== undefined ? String(entry.waistCm) : "");
-    setMinutes(entry.activityMinutes !== undefined ? String(entry.activityMinutes) : "");
-    setActivityType(entry.activityType ?? "");
     setNote(entry.note ?? "");
     setError(null);
   }
@@ -158,8 +139,6 @@ export default function HistoryScreen() {
     if (e.habits?.length) parts.push(e.habits.join(", "));
     if (e.weightKg !== undefined) parts.push(`${e.weightKg} kg`);
     if (e.waistCm !== undefined) parts.push(`${e.waistCm} cm`);
-    if (e.activityMinutes !== undefined) parts.push(`${e.activityMinutes} min`);
-    if (e.activityType) parts.push(e.activityType);
     if (e.note) parts.push(e.note);
     return parts.join(" · ");
   }
@@ -191,7 +170,6 @@ export default function HistoryScreen() {
         <View style={styles.statGrid}>
           <View style={styles.stat}><Text style={styles.statValue}>{summary.checkinDays}/{summary.days}</Text><Text style={styles.statLabel}>{es ? "días con check-in" : "check-in days"}</Text></View>
           <View style={styles.stat}><Text style={styles.statValue}>{numOrNull(summary.avgEnergy)}</Text><Text style={styles.statLabel}>{es ? "energía promedio" : "average energy"}</Text></View>
-          <View style={styles.stat}><Text style={styles.statValue}>{summary.totalActivityMinutes}</Text><Text style={styles.statLabel}>{es ? "min de actividad" : "activity min"}</Text></View>
           <View style={styles.stat}><Text style={styles.statValue}>{numOrNull(summary.latestWeightKg)}</Text><Text style={styles.statLabel}>{es ? "peso reciente (kg)" : "latest weight (kg)"}</Text></View>
           <View style={styles.stat}><Text style={styles.statValue}>{numOrNull(summary.weightChangeKg)}</Text><Text style={styles.statLabel}>{es ? "cambio de peso (kg)" : "weight change (kg)"}</Text></View>
           <View style={styles.stat}><Text style={styles.statValue}>{numOrNull(summary.latestWaistCm)}</Text><Text style={styles.statLabel}>{es ? "cintura reciente (cm)" : "latest waist (cm)"}</Text></View>
@@ -205,20 +183,6 @@ export default function HistoryScreen() {
       </Card>
 
       <Card style={styles.card}>
-        <SectionTitle title={es ? "Actividad por día (min)" : "Activity per day (min)"} />
-        {perDay.every((d) => d.minutes === 0) ? (
-          <Text style={styles.helper}>N/D</Text>
-        ) : (
-          <View style={styles.chart}>
-            {perDay.map((d) => (
-              <View key={d.key} style={styles.barCol}>
-                <Text style={styles.barValue}>{d.minutes || ""}</Text>
-                <View style={[styles.bar, { height: Math.max(3, (d.minutes / maxMinutes) * 70) }]} />
-                <Text style={styles.barDay}>{d.key.slice(8)}</Text>
-              </View>
-            ))}
-          </View>
-        )}
         <SectionTitle title={es ? "Energía por día (1–10)" : "Energy per day (1–10)"} />
         <View style={styles.chipWrap}>
           {perDay.map((d) => (
@@ -244,7 +208,7 @@ export default function HistoryScreen() {
         )}
       </Card>
       <Card style={styles.card}>
-        <SectionTitle title={editingId ? (es ? "Corregir registro" : "Correct entry") : (es ? "Registrar medida o actividad" : "Record a measurement or activity")} />
+        <SectionTitle title={editingId ? (es ? "Corregir registro" : "Correct entry") : (es ? "Registrar medida" : "Record a measurement")} />
         <Text style={styles.label}>{es ? "Fecha (AAAA-MM-DD)" : "Date (YYYY-MM-DD)"}</Text>
         <TextInput value={date} onChangeText={setDate} style={styles.input} placeholder="2026-12-10" placeholderTextColor={C.muted} autoCapitalize="none" />
         <View style={styles.twoCol}>
@@ -257,22 +221,11 @@ export default function HistoryScreen() {
             <TextInput value={waist} onChangeText={setWaist} style={styles.input} placeholder="N/D" placeholderTextColor={C.muted} keyboardType="decimal-pad" />
           </View>
         </View>
-        <View style={styles.twoCol}>
-          <View style={styles.flex}>
-            <Text style={styles.label}>{es ? "Actividad (min)" : "Activity (min)"}</Text>
-            <TextInput value={minutes} onChangeText={setMinutes} style={styles.input} placeholder="N/D" placeholderTextColor={C.muted} keyboardType="decimal-pad" />
-          </View>
-          <View style={styles.flex}>
-            <Text style={styles.label}>{es ? "Tipo de actividad" : "Activity type"}</Text>
-            <TextInput value={activityType} onChangeText={setActivityType} style={styles.input} placeholder={es ? "caminar, correr…" : "walk, run…"} placeholderTextColor={C.muted} />
-          </View>
-        </View>
         <Text style={styles.label}>{es ? "Nota (opcional)" : "Note (optional)"}</Text>
         <TextInput value={note} onChangeText={setNote} style={styles.input} placeholder={es ? "Cómo te sentiste…" : "How it felt…"} placeholderTextColor={C.muted} />
         {error ? <Notice body={error} tone="yellow" icon="warning-outline" /> : null}
         <View style={styles.actionRow}>
           <Button title={es ? "Guardar medida" : "Save measurement"} icon="body-outline" onPress={saveBody} style={styles.flex} />
-          <Button title={es ? "Guardar actividad" : "Save activity"} icon="fitness-outline" variant="secondary" onPress={saveActivity} style={styles.flex} />
         </View>
         {editingId ? <Button title={es ? "Cancelar corrección" : "Cancel correction"} variant="ghost" icon="close-outline" onPress={resetForm} /> : null}
       </Card>
@@ -302,10 +255,9 @@ export default function HistoryScreen() {
       <Card style={styles.card}>
         <SectionTitle title={es ? "Objetivos personales" : "Personal goals"} />
         <Text style={styles.label}>{es ? "Nombre" : "Label"}</Text>
-        <TextInput value={goalLabel} onChangeText={setGoalLabel} style={styles.input} placeholder={es ? "Ej. 150 min de actividad" : "E.g. 150 activity minutes"} placeholderTextColor={C.muted} />
+        <TextInput value={goalLabel} onChangeText={setGoalLabel} style={styles.input} placeholder={es ? "Ej. 5 check-ins por semana" : "E.g. 5 check-ins per week"} placeholderTextColor={C.muted} />
         <View style={styles.chipWrap}>
           <Chip title={es ? "Peso (kg o menos)" : "Weight (kg or less)"} active={goalKind === "weightKg"} onPress={() => setGoalKind("weightKg")} />
-          <Chip title={es ? "Actividad semanal (min)" : "Weekly activity (min)"} active={goalKind === "activityMinutesWeek"} onPress={() => setGoalKind("activityMinutesWeek")} />
           <Chip title={es ? "Check-ins/semana" : "Check-ins/week"} active={goalKind === "checkinsWeek"} onPress={() => setGoalKind("checkinsWeek")} />
         </View>
         <Text style={styles.label}>{es ? "Cantidad objetivo" : "Target amount"}</Text>
@@ -339,7 +291,7 @@ export default function HistoryScreen() {
             const s = summarizeWellbeing(state.wellbeing ?? [], m.id, today, 7);
             return (
               <Text key={m.id} style={styles.familyLine}>
-                <Ionicons name="person-outline" size={13} color={C.muted} /> {m.name}: {s.checkinDays}/7 {es ? "check-ins" : "check-ins"} · {s.totalActivityMinutes} min · {es ? "energía" : "energy"} {numOrNull(s.avgEnergy)} · {es ? "peso" : "weight"} {numOrNull(s.latestWeightKg)} kg
+                <Ionicons name="person-outline" size={13} color={C.muted} /> {m.name}: {s.checkinDays}/7 {es ? "check-ins" : "check-ins"} · {es ? "energía" : "energy"} {numOrNull(s.avgEnergy)} · {es ? "peso" : "weight"} {numOrNull(s.latestWeightKg)} kg
               </Text>
             );
           })
