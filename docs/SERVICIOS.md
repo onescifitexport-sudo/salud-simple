@@ -6,7 +6,7 @@ Las tres claves se leen **solo en el servidor** (`server/_core/env.ts`) y nunca 
 
 | Variable | Para qué | Dónde obtenerla |
 |---|---|---|
-| `USDA_FDC_API_KEY` | Búsqueda de alimentos verificados (FoodData Central) | fdc.nal.usda.gov/api-key.html |
+| `USDA_FDC_API_KEY` | Búsqueda de alimentos verificados (FoodData Central) | fdc.nal.usda.gov/api-key-signup |
 | `GOOGLE_MAPS_API_KEY` | Google Places en el Smart Food Locator | console.cloud.google.com → Places API (New) |
 | `GEMINI_API_KEY` | Asistente/menús/etiquetas/compras (solo con consentimiento) | aistudio.google.com/apikey |
 
