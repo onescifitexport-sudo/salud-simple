@@ -25,4 +25,33 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/**
+ * One synced Salud Simple state per user. The payload is the client's own local
+ * state JSON, uploaded only when the user enables sync on an authenticated
+ * session. `version` is an optimistic-concurrency counter: a save must name the
+ * version it based its edit on, so two devices cannot silently overwrite each
+ * other.
+ */
+export const userSyncStates = mysqlTable("userSyncStates", {
+  userId: int("userId").notNull().unique(),
+  payload: text("payload").notNull(),
+  version: int("version").default(1).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type UserSyncState = typeof userSyncStates.$inferSelect;
+
+/**
+ * Append-only security audit trail (login, logout, sync saves). Meta is a small
+ * JSON string without credentials or health payloads.
+ */
+export const auditLogs = mysqlTable("auditLogs", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId"),
+  action: varchar("action", { length: 64 }).notNull(),
+  meta: text("meta"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type AuditLog = typeof auditLogs.$inferSelect;

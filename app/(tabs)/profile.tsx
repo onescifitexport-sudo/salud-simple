@@ -1,11 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
+import { useRouter } from "expo-router";
+import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { AI_CONSENT_KEYS } from "@/lib/salud/model";
 import type { AiConsentKey, FamilyMember } from "@/lib/salud/model";
 import { memberIsVegetarian } from "@/lib/salud/family-utils";
+import { buildSyncPayload, parseSyncPayload } from "@/lib/salud/sync-utils";
 import { trpc } from "@/lib/trpc";
 import type { ServiceState } from "@/server/_core/diagnostics";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
@@ -31,8 +35,81 @@ const SERVICE_ROWS: { id: "usda" | "places" | "openFoodFacts"; es: string; en: s
   { id: "openFoodFacts", es: "Open Food Facts (escáner)", en: "Open Food Facts (scanner)" },
 ];
 
+const SYNC_META_KEY = "salud-simple-sync-meta-v1";
+
 export default function ProfileScreen() {
-  const { state, t, setLanguage, updateProfile, addAllergy, removeAllergy, resetLocalData } = useSalud();
+  const { state, t, setLanguage, updateProfile, replaceState, addAllergy, removeAllergy, resetLocalData } = useSalud();
+  const router = useRouter();
+  const utils = trpc.useUtils();
+  const me = trpc.auth.me.useQuery(undefined, { retry: false, staleTime: 30_000 });
+  const syncSave = trpc.sync.save.useMutation();
+  const logout = trpc.auth.logout.useMutation();
+  const [knownSyncVersion, setKnownSyncVersion] = useState<number | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const es = state.language === "es";
+
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem(SYNC_META_KEY).then((raw) => {
+      if (!mounted || !raw) return;
+      try {
+        const meta = JSON.parse(raw) as { version?: unknown };
+        if (typeof meta.version === "number") setKnownSyncVersion(meta.version);
+      } catch { /* ignore malformed local meta */ }
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  const rememberSyncVersion = async (version: number) => {
+    setKnownSyncVersion(version);
+    await AsyncStorage.setItem(SYNC_META_KEY, JSON.stringify({ version }));
+  };
+
+  const openLogin = () => {
+    const portal = (Constants.expoConfig?.extra as { oauthPortalUrl?: string } | undefined)?.oauthPortalUrl;
+    if (portal) void Linking.openURL(portal);
+    else setSyncNotice(es ? "El inicio de sesión no está configurado en este despliegue." : "Sign-in is not configured in this deployment.");
+  };
+
+  const pushSync = async () => {
+    setSyncNotice(null);
+    let base = knownSyncVersion;
+    if (base === null) {
+      const server = await utils.sync.state.fetch();
+      if (server.exists) {
+        await rememberSyncVersion(server.version);
+        setSyncNotice(es ? "Ya hay una copia en el servidor (v" + server.version + "). Descárgala primero para no sobrescribir otro dispositivo." : "A server copy already exists (v" + server.version + "). Download it first so another device is not overwritten.");
+        return;
+      }
+      base = 0;
+    }
+    const result = await syncSave.mutateAsync({ payload: buildSyncPayload(state), baseVersion: base });
+    if (result.saved) {
+      await rememberSyncVersion(result.version);
+      setSyncNotice(es ? "Sincronizado (v" + result.version + ")." : "Synced (v" + result.version + ").");
+    } else if (result.conflict) {
+      setSyncNotice(es ? "Conflicto: el servidor tiene v" + result.version + ". Descarga esa copia antes de subir." : "Conflict: the server is at v" + result.version + ". Download that copy before uploading.");
+    } else {
+      setSyncNotice(es ? "La sincronización no está disponible en este servidor (sin base de datos). Tus datos locales están intactos." : "Sync is not available on this server (no database). Your local data is intact.");
+    }
+  };
+
+  const pullSync = async () => {
+    setSyncNotice(null);
+    const server = await utils.sync.state.fetch();
+    if (!server.exists || !server.payload) {
+      setSyncNotice(es ? "Todavía no hay copia en el servidor." : "There is no server copy yet.");
+      return;
+    }
+    const parsed = parseSyncPayload(server.payload);
+    if (!parsed) {
+      setSyncNotice(es ? "La copia del servidor no es válida; no se aplicó ningún cambio." : "The server copy is invalid; nothing was applied.");
+      return;
+    }
+    replaceState(parsed);
+    await rememberSyncVersion(server.version);
+    setSyncNotice(es ? "Copia del servidor aplicada (v" + server.version + ")." : "Server copy applied (v" + server.version + ").");
+  };
   const services = trpc.services.status.useQuery(undefined, { retry: false, staleTime: 30_000 });
   const [allergyText, setAllergyText] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
@@ -74,6 +151,10 @@ export default function ProfileScreen() {
         <View style={styles.fieldBlock}><Text style={styles.label}>{t("members")}</Text><View style={styles.stepper}><Pressable onPress={() => changeFamilySize(state.profile.familySize - 1)} style={styles.stepButton} accessibilityRole="button" accessibilityLabel={state.language === "es" ? "Reducir integrantes" : "Remove household member"}><Ionicons name="remove" size={18} color={C.text} /></Pressable><Text style={styles.stepValue}>{state.profile.familySize}</Text><Pressable onPress={() => changeFamilySize(state.profile.familySize + 1)} style={styles.stepButton} accessibilityRole="button" accessibilityLabel={state.language === "es" ? "Añadir integrante" : "Add household member"}><Ionicons name="add" size={18} color={C.green} /></Pressable></View></View>
         <Text style={styles.label}>{state.language === "es" ? "Moneda del hogar (código ISO, ej. MXN)" : "Household currency (ISO code, e.g. MXN)"}</Text>
         <TextInput value={state.profile.currency} onChangeText={(value) => updateProfile({ currency: value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3) })} autoCapitalize="characters" maxLength={3} style={styles.input} accessibilityLabel={state.language === "es" ? "Moneda del hogar" : "Household currency"} />
+        <Text style={styles.label}>{es ? "País (código ISO 2 letras, ej. MX; vacío = sin definir)" : "Country (2-letter ISO code, e.g. MX; empty = unset)"}</Text>
+        <TextInput value={state.profile.country} onChangeText={(value) => updateProfile({ country: value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2) })} autoCapitalize="characters" maxLength={2} style={styles.input} accessibilityLabel={es ? "País" : "Country"} />
+        <Text style={styles.label}>{es ? "Unidades" : "Units"}</Text>
+        <View style={styles.languageRow}><Chip title={es ? "Métrico (g, ml, kg)" : "Metric (g, ml, kg)"} icon="options-outline" active={state.profile.units === "metric"} onPress={() => updateProfile({ units: "metric" })} style={styles.languageChip} /><Chip title={es ? "Imperial (oz, lb)" : "Imperial (oz, lb)"} icon="options-outline" active={state.profile.units === "imperial"} onPress={() => updateProfile({ units: "imperial" })} style={styles.languageChip} /></View>
         <Text style={styles.label}>{state.language === "es" ? `Presupuesto semanal de ejemplo (${state.profile.currency})` : `Sample weekly budget (${state.profile.currency})`}</Text>
         <TextInput value={String(state.profile.budget)} onChangeText={(value) => updateProfile({ budget: Math.max(0, Number(value.replace(/[^0-9]/g, "")) || 0) })} keyboardType="number-pad" style={styles.input} accessibilityLabel={t("budget")} />
       </Card>
@@ -103,6 +184,25 @@ export default function ProfileScreen() {
         <Notice title={t("localOnly")} body={t("localOnlyBody")} tone="green" icon="phone-portrait-outline" />
         <Text style={styles.helper}>{state.language === "es" ? "Consentimientos de IA: independientes. Cada uno se activa por separado y ninguno viene activado." : "AI consents: independent. Each one is enabled separately and none comes enabled."}</Text>
         <View style={styles.chipWrap}>{AI_CONSENT_KEYS.map((key) => <Chip key={key} title={CONSENT_LABELS[key][state.language]} icon="sparkles-outline" active={state.profile.aiConsents[key]} onPress={() => toggleAiConsent(key)} style={styles.preferenceChip} />)}</View>
+        <SectionTitle title={es ? "Cuenta y sincronización" : "Account and sync"} />
+        {me.data ? (
+          <>
+            <Text style={styles.helper}>{es ? "Sesión iniciada: " : "Signed in: "}{me.data.email ?? me.data.name ?? me.data.openId}</Text>
+            <Text style={styles.helper}>{es ? "Tu cuenta vincula el perfil familiar al sincronizar. Las alergias conservan su protección en cada dispositivo y al descargar una copia." : "Your account links the family profile when syncing. Allergy protection stays enforced on every device and when a copy is downloaded."}</Text>
+            <Chip title={es ? "Sincronización activada" : "Sync enabled"} icon="cloud-upload-outline" active={state.profile.syncEnabled} onPress={() => updateProfile({ syncEnabled: !state.profile.syncEnabled })} style={styles.preferenceChip} />
+            <Button title={es ? "Subir copia a mi cuenta" : "Upload copy to my account"} icon="cloud-upload-outline" variant="secondary" disabled={!state.profile.syncEnabled || syncSave.isPending} onPress={() => void pushSync()} />
+            <Button title={es ? "Descargar copia del servidor" : "Download server copy"} icon="cloud-download-outline" variant="secondary" disabled={!state.profile.syncEnabled} onPress={() => void pullSync()} />
+            {knownSyncVersion !== null ? <Text style={styles.helper}>{es ? "Última versión sincronizada conocida: v" : "Last known synced version: v"}{knownSyncVersion}</Text> : null}
+            <Button title={es ? "Cerrar sesión (tus datos locales permanecen)" : "Sign out (local data stays)"} icon="log-out-outline" variant="ghost" onPress={async () => { await logout.mutateAsync(); await me.refetch(); }} />
+            {me.data.role === "admin" ? <Button title={es ? "Panel de administración" : "Administration panel"} icon="shield-checkmark-outline" variant="secondary" onPress={() => router.push("/admin")} /> : null}
+          </>
+        ) : (
+          <>
+            <Text style={styles.helper}>{es ? "Sin sesión: todo permanece solo en este dispositivo. Iniciar sesión permite registro, recuperación de cuenta (con el proveedor) y sincronización opcional entre dispositivos." : "No session: everything stays on this device only. Signing in enables registration, account recovery (with the provider) and optional cross-device sync."}</Text>
+            <Button title={es ? "Iniciar sesión / crear cuenta" : "Sign in / create account"} icon="log-in-outline" variant="secondary" onPress={openLogin} />
+          </>
+        )}
+        {syncNotice ? <Notice title={es ? "Sincronización" : "Sync"} body={syncNotice} tone="blue" icon="information-circle-outline" /> : null}
         <SectionTitle title={state.language === "es" ? "Estado de los servicios" : "Service status"} />
         <Text style={styles.helper}>{state.language === "es" ? "Diagnóstico independiente por servicio. «Sin configuración» significa que falta la clave solo-servidor en el despliegue; los datos de ese servicio se muestran como N/D o no disponibles, nunca inventados." : "Independent per-service diagnostics. \"Not configured\" means the server-only key is missing from the deployment; that service's data is shown as N/D or unavailable, never invented."}</Text>
         <Card style={styles.serviceCard}>

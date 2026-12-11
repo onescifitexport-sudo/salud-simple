@@ -1,6 +1,6 @@
 import { ONE_YEAR_MS } from "../../shared/const.js";
 import type { Express, Request, Response } from "express";
-import { getUserByOpenId, upsertUser } from "../db";
+import { appendAuditLog, getUserByOpenId, upsertUser } from "../db";
 import {
   getSessionCookieName,
   getSessionCookieOptions,
@@ -77,7 +77,8 @@ export function registerOAuthRoutes(app: Express) {
     try {
       const tokenResponse = await sdk.exchangeCodeForToken(code, state);
       const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
-      await syncUser(userInfo);
+      const syncedUser = await syncUser(userInfo);
+      await appendAuditLog((syncedUser as { id?: number } | undefined)?.id ?? null, "auth.login", JSON.stringify({ method: syncedUser?.loginMethod ?? null }));
       const sessionToken = await sdk.createSessionToken(userInfo.openId!, {
         name: userInfo.name || "",
         expiresInMs: ONE_YEAR_MS,
@@ -115,6 +116,7 @@ export function registerOAuthRoutes(app: Express) {
       const tokenResponse = await sdk.exchangeCodeForToken(code, state);
       const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
       const user = await syncUser(userInfo);
+      await appendAuditLog((user as { id?: number } | undefined)?.id ?? null, "auth.login.mobile", JSON.stringify({ method: user?.loginMethod ?? null }));
 
       const sessionToken = await sdk.createSessionToken(userInfo.openId!, {
         name: userInfo.name || "",
@@ -137,7 +139,13 @@ export function registerOAuthRoutes(app: Express) {
     }
   });
 
-  app.post("/api/auth/logout", (req: Request, res: Response) => {
+  app.post("/api/auth/logout", async (req: Request, res: Response) => {
+    try {
+      const user = await sdk.authenticateRequest(req);
+      await appendAuditLog(user?.id ?? null, "auth.logout");
+    } catch {
+      await appendAuditLog(null, "auth.logout");
+    }
     const cookieOptions = getSessionCookieOptions(req);
     res.clearCookie(getSessionCookieName(req), {
       ...cookieOptions,

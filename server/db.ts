@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { auditLogs, InsertUser, users, userSyncStates } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,66 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+export type SyncSaveResult =
+  | { status: "saved"; version: number }
+  | { status: "conflict"; version: number }
+  | { status: "unavailable" };
+
+export async function getUserSyncState(userId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(userSyncStates)
+    .where(eq(userSyncStates.userId, userId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * Optimistic-concurrency save: `baseVersion` must match the stored version
+ * (0 means "I expect nothing stored yet"), otherwise another device saved in
+ * the meantime and the caller must pull first instead of overwriting.
+ */
+export async function saveUserSyncState(
+  userId: number,
+  payload: string,
+  baseVersion: number,
+): Promise<SyncSaveResult> {
+  const db = await getDb();
+  if (!db) return { status: "unavailable" };
+
+  const current = await getUserSyncState(userId);
+  const currentVersion = current?.version ?? 0;
+  if (currentVersion !== baseVersion) {
+    return { status: "conflict", version: currentVersion };
+  }
+
+  const nextVersion = currentVersion + 1;
+  if (current) {
+    await db
+      .update(userSyncStates)
+      .set({ payload, version: nextVersion })
+      .where(eq(userSyncStates.userId, userId));
+  } else {
+    await db.insert(userSyncStates).values({ userId, payload, version: nextVersion });
+  }
+  return { status: "saved", version: nextVersion };
+}
+
+/** Best-effort audit write: never blocks or fails the audited action. */
+export async function appendAuditLog(userId: number | null, action: string, meta?: string) {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    await db.insert(auditLogs).values({ userId, action, meta: meta ?? null });
+  } catch {
+    console.warn("[Database] Failed to append audit log");
+  }
+}
+
+export async function listAuditLogs(limit: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(auditLogs).orderBy(desc(auditLogs.id)).limit(limit);
+}

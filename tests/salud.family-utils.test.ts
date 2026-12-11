@@ -9,7 +9,8 @@ const profile = (overrides: Partial<Profile> = {}): Profile => ({
     { id: "m1", name: "Sofía", allergies: [], preferences: ["Vegetariana"] },
     { id: "m2", name: "Alex", allergies: ["huevo"], preferences: [] },
   ],
-  useFamilyContext: true, aiConsents: { ...DEFAULT_AI_CONSENTS }, ...overrides,
+  useFamilyContext: true, aiConsents: { ...DEFAULT_AI_CONSENTS },
+  country: "", units: "metric", syncEnabled: false, ...overrides,
 });
 
 describe("vegetarian preferences", () => {

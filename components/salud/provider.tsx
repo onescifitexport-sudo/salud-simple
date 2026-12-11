@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { partitionByAllergy, type BlockedItem } from "@/lib/salud/allergy-utils";
-import { DEFAULT_STATE, STORAGE_KEY, normalizeAiConsents, normalizeFoodName } from "@/lib/salud/model";
+import { DEFAULT_STATE, STORAGE_KEY, normalizeAiConsents, normalizeCountryCode, normalizeFoodName, normalizeUnits } from "@/lib/salud/model";
 import type { CheckIn, GroceryCategory, HabitId, Language, NewGroceryItem, Profile, RestQuality, SaludState } from "@/lib/salud/model";
 import { t } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
@@ -20,6 +20,8 @@ interface SaludContextValue {
   toggleListItem: (id: string) => void;
   undoListChange: () => void;
   updateProfile: (patch: Partial<Profile>) => void;
+  /** Replace the whole local state with a validated synced copy (download direction). */
+  replaceState: (next: SaludState) => void;
   addAllergy: (memberId: string, value: string) => void;
   removeAllergy: (memberId: string, value: string) => void;
   setEnergy: (value: number) => void;
@@ -43,6 +45,9 @@ function parseStored(value: string): SaludState {
       ...DEFAULT_STATE.profile,
       ...parsed.profile,
       aiConsents: normalizeAiConsents(parsed.profile?.aiConsents),
+      country: normalizeCountryCode(parsed.profile?.country),
+      units: normalizeUnits(parsed.profile?.units),
+      syncEnabled: parsed.profile?.syncEnabled === true,
     },
     list: Array.isArray(parsed.list) ? parsed.list : DEFAULT_STATE.list,
   };
@@ -121,6 +126,22 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
     setState((current) => ({ ...current, profile: { ...current.profile, ...patch } }));
   }, []);
 
+  const replaceState = useCallback((next: SaludState) => {
+    setState({
+      ...DEFAULT_STATE,
+      ...next,
+      profile: {
+        ...DEFAULT_STATE.profile,
+        ...next.profile,
+        aiConsents: normalizeAiConsents(next.profile?.aiConsents),
+        country: normalizeCountryCode(next.profile?.country),
+        units: normalizeUnits(next.profile?.units),
+        syncEnabled: next.profile?.syncEnabled === true,
+      },
+      list: Array.isArray(next.list) ? next.list : DEFAULT_STATE.list,
+    });
+  }, []);
+
   const addAllergy = useCallback((memberId: string, value: string) => {
     const clean = value.trim();
     if (!clean) return;
@@ -178,6 +199,7 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
     toggleListItem,
     undoListChange,
     updateProfile,
+    replaceState,
     addAllergy,
     removeAllergy,
     setEnergy,
@@ -186,7 +208,7 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
     toggleHabit,
     saveCheckIn,
     resetLocalData,
-  }), [state, hydrated, setLanguage, setScale, addToList, addManualItem, toggleListItem, undoListChange, updateProfile, addAllergy, removeAllergy, setEnergy, setWater, setRest, toggleHabit, saveCheckIn, resetLocalData]);
+  }), [state, hydrated, setLanguage, setScale, addToList, addManualItem, toggleListItem, undoListChange, updateProfile, replaceState, addAllergy, removeAllergy, setEnergy, setWater, setRest, toggleHabit, saveCheckIn, resetLocalData]);
 
   return <SaludContext.Provider value={value}>{children}</SaludContext.Provider>;
 }

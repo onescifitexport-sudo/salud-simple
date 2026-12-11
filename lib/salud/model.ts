@@ -25,6 +25,22 @@ export interface Profile {
   /** Five independent AI purposes. Each requires its own explicit opt-in;
    *  none is bundled with another, and all default to denied. */
   aiConsents: Record<AiConsentKey, boolean>;
+  /** ISO 3166 country preference ("" = not set by the user). */
+  country: string;
+  /** Unit system preference for quantities shown to the household. */
+  units: "metric" | "imperial";
+  /** Explicit opt-in for uploading this household state to the account server.
+   *  Defaults to false: nothing leaves the device until the user turns it on. */
+  syncEnabled: boolean;
+}
+
+export function normalizeCountryCode(value: string | undefined | null): string {
+  const code = (value ?? "").trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(code) ? code : "";
+}
+
+export function normalizeUnits(value: string | undefined | null): "metric" | "imperial" {
+  return value === "imperial" ? "imperial" : "metric";
 }
 
 export type AiConsentKey = "assistant" | "labelReading" | "menuSuggestions" | "shoppingOptimization" | "wellbeingAnalysis";
@@ -106,6 +122,9 @@ export const DEFAULT_STATE: SaludState = {
     budget: 1200,
     useFamilyContext: true,
     aiConsents: { ...DEFAULT_AI_CONSENTS },
+    country: "",
+    units: "metric",
+    syncEnabled: false,
     members: [
       {
         id: "member-1",

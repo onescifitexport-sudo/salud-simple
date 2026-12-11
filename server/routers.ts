@@ -3,7 +3,8 @@ import {
   getSessionCookieOptions,
 } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { appendAuditLog, getUserSyncState, listAuditLogs, saveUserSyncState } from "./db";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { searchUsdaProfiles } from "./_core/usda";
 import { searchPlaces } from "./_core/places";
 import { getServiceStatuses } from "./_core/diagnostics";
@@ -82,6 +83,62 @@ export const appRouter = router({
     // Independent connectivity state per provider (connected / not_configured
     // / error / offline). Probes are minimal and cached 60 s server-side.
     status: publicProcedure.query(() => getServiceStatuses()),
+  }),
+
+  // Opt-in cross-device sync of the user's own Salud Simple state. Only
+  // reachable with an authenticated session, and the client only calls it
+  // after the user explicitly enables sync — local data is never uploaded
+  // silently. Saves are version-checked so a stale device cannot overwrite a
+  // newer copy without the user pulling it first.
+  sync: router({
+    state: protectedProcedure.query(async ({ ctx }) => {
+      const row = await getUserSyncState(ctx.user.id);
+      if (!row) {
+        return { available: true, exists: false, version: 0, payload: null as string | null, updatedAt: null as string | null };
+      }
+      return {
+        available: true,
+        exists: true,
+        version: row.version,
+        payload: row.payload,
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    }),
+    save: protectedProcedure
+      .input(
+        z.object({
+          payload: z.string().min(2).max(262_144),
+          baseVersion: z.number().int().min(0).max(1_000_000_000),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const result = await saveUserSyncState(ctx.user.id, input.payload, input.baseVersion);
+        if (result.status === "saved") {
+          await appendAuditLog(ctx.user.id, "sync.save", JSON.stringify({ version: result.version }));
+          return { saved: true, conflict: false, version: result.version };
+        }
+        if (result.status === "conflict") {
+          return { saved: false, conflict: true, version: result.version };
+        }
+        return { saved: false, conflict: false, version: input.baseVersion };
+      }),
+  }),
+
+  // Role-gated administration: currently the security audit trail. The
+  // adminProcedure middleware requires role "admin" (owner account).
+  admin: router({
+    auditLogs: adminProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(100).default(50) }))
+      .query(async ({ input }) => {
+        const rows = await listAuditLogs(input.limit);
+        return rows.map((row) => ({
+          id: row.id,
+          userId: row.userId,
+          action: row.action,
+          meta: row.meta,
+          createdAt: row.createdAt.toISOString(),
+        }));
+      }),
   }),
 
   // TODO: add feature routers here, e.g.
