@@ -6,7 +6,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSalud } from "@/components/salud/provider";
 import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
-import { CATEGORY_ORDER, CATEGORY_TRANSLATION, formatHouseholdMoney } from "@/lib/salud/model";
+import { CATEGORY_ORDER, CATEGORY_TRANSLATION, formatHouseholdMoney, todayKey } from "@/lib/salud/model";
+import { expiringPantryItems } from "@/lib/salud/diary-utils";
 import { contextualMembers, hasAiConsent, isMeatName, memberIsVegetarian, vegetarianMembers } from "@/lib/salud/family-utils";
 import { FOODS } from "@/lib/salud/data";
 import { trpc } from "@/lib/trpc";
@@ -18,7 +19,7 @@ function formatAmount(amount: number, language: "es" | "en", currency: string) {
 }
 
 export default function ShoppingScreen() {
-  const { state, t, setScale, addManualItem, toggleListItem, undoListChange } = useSalud();
+  const { state, t, setScale, addManualItem, addToList, toggleListItem, undoListChange } = useSalud();
   const router = useRouter();
   const [newItem, setNewItem] = useState("");
   const [category, setCategory] = useState<GroceryCategory>("other");
@@ -91,6 +92,22 @@ export default function ShoppingScreen() {
       <View style={styles.categoryPicker}>{CATEGORY_ORDER.map((item) => <Chip key={item} title={t(CATEGORY_TRANSLATION[item] as never)} active={category === item} onPress={() => setCategory(item)} style={styles.categoryChip} />)}</View>
       {blockedMessage ? <Notice body={blockedMessage} tone="red" icon="warning-outline" /> : null}
 
+      {(() => {
+        const expiring = expiringPantryItems(state.pantry ?? [], todayKey());
+        if (expiring.length === 0) return null;
+        const es = state.language === "es";
+        return (
+          <View>
+            <SectionTitle title={es ? "Despensa por vencer" : "Pantry expiring soon"} />
+            {expiring.map((item) => (
+              <Card key={item.id}>
+                <Text style={styles.emptyText}>{item.name}{item.expiresOn ? ` · ${item.expiresOn}` : ""}</Text>
+                <Chip title={es ? "Agregar a la lista" : "Add to list"} icon="cart-outline" onPress={() => { const r = addToList([{ name: item.name, category: item.category, quantity: 1, source: "manual" }]); if (r.blocked.length > 0) setBlockedMessage(describeAllergyConflicts(r.blocked.flatMap((b) => b.conflicts))); }} />
+              </Card>
+            ))}
+          </View>
+        );
+      })()}
       <View style={styles.listHeader}><SectionTitle title={t("listDemo")} /><Text style={styles.itemCount}>{state.list.length}</Text></View>
       {state.list.length === 0 ? <Card><Text style={styles.emptyText}>{t("emptyList")}</Text></Card> : CATEGORY_ORDER.map((group) => {
         const items = state.list.filter((item) => item.category === group);

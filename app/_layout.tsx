@@ -93,6 +93,8 @@ export default function RootLayout() {
               <Stack.Screen name="assistant" />
               <Stack.Screen name="admin" />
           <Stack.Screen name="history" />
+          <Stack.Screen name="diary" />
+          <Stack.Screen name="pantry" />
               <Stack.Screen name="oauth/callback" />
             </Stack>
             <StatusBar style="light" />

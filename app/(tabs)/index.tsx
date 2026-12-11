@@ -41,6 +41,14 @@ export default function HomeScreen() {
           <View style={[styles.actionIcon, { backgroundColor: "#17212A" }]}><Ionicons name="basket-outline" size={20} color={C.blue} /></View>
           <View style={styles.actionText}><Text style={styles.actionTitle}>{t("shoppingTitle")}</Text><Text style={styles.actionSubtitle}>{checkedItems} / {state.list.length} · {t("localSaved")}</Text></View><Ionicons name="chevron-forward" color={C.muted} size={18} />
         </Pressable>
+        <Pressable style={styles.wideAction} onPress={() => router.push("/diary")}>
+          <View style={[styles.actionIcon, { backgroundColor: "#261C14" }]}><Ionicons name="restaurant-outline" size={20} color="#FFB340" /></View>
+          <View style={styles.actionText}><Text style={styles.actionTitle}>{state.language === "es" ? "Diario de comidas" : "Food diary"}</Text><Text style={styles.actionSubtitle}>{state.language === "es" ? "Tu día, objetivo y totales N/D honestos" : "Your day, goal and honest N/D totals"}</Text></View><Ionicons name="chevron-forward" color={C.muted} size={18} />
+        </Pressable>
+        <Pressable style={styles.wideAction} onPress={() => router.push("/pantry")}>
+          <View style={[styles.actionIcon, { backgroundColor: "#14251A" }]}><Ionicons name="archive-outline" size={20} color={C.green} /></View>
+          <View style={styles.actionText}><Text style={styles.actionTitle}>{state.language === "es" ? "Despensa" : "Pantry"}</Text><Text style={styles.actionSubtitle}>{state.language === "es" ? "Vencimientos que alimentan tus compras" : "Expiry dates that feed your shopping"}</Text></View><Ionicons name="chevron-forward" color={C.muted} size={18} />
+        </Pressable>
         <Pressable style={styles.wideAction} onPress={() => router.push("/(tabs)/foods" as never)}>
           <View style={[styles.actionIcon, { backgroundColor: "#211C2C" }]}><Ionicons name="nutrition-outline" size={20} color="#C8A7FF" /></View>
           <View style={styles.actionText}><Text style={styles.actionTitle}>{t("foodLibrary")}</Text><Text style={styles.actionSubtitle}>{t("foodLibraryHint")}</Text></View><Ionicons name="chevron-forward" color={C.muted} size={18} />
