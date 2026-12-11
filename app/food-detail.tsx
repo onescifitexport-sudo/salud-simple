@@ -39,6 +39,7 @@ export default function FoodDetailScreen() {
       {blockedMessage ? <Notice body={blockedMessage} tone="red" icon="warning-outline" /> : null}
       <Button title={state.language === "es" ? "Añadir a mi lista" : "Add to my list"} icon="add" onPress={() => { const result = addToList([{ name: state.language === "es" ? food.title : food.titleEn, category, source: "manual" }]); if (result.blocked.length > 0) { setBlockedMessage(state.language === "es" ? `No se agregó porque coincide con una alergia declarada (${describeAllergyConflicts(result.blocked.flatMap((e) => e.conflicts))}).` : `Not added because it matches a declared allergy (${describeAllergyConflicts(result.blocked.flatMap((e) => e.conflicts))}).`); return; } router.push("/(tabs)/shopping" as never); }} />
       <Button title={t("compare")} icon="git-compare-outline" variant="secondary" onPress={() => router.push({ pathname: "/comparison", params: { id: food.id } })} />
+      <Button title={state.language === "es" ? "Dónde comprar" : "Where to buy"} icon="map-outline" variant="secondary" onPress={() => router.push({ pathname: "/locator", params: { food: state.language === "es" ? food.title : food.titleEn } })} />
     </Page>
   );
 }

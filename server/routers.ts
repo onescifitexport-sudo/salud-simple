@@ -5,6 +5,7 @@ import {
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { searchUsdaProfiles } from "./_core/usda";
+import { searchPlaces } from "./_core/places";
 import { z } from "zod";
 
 export const appRouter = router({
@@ -30,6 +31,29 @@ export const appRouter = router({
     searchUsda: publicProcedure
       .input(z.object({ query: z.string().trim().min(1).max(100) }))
       .query(({ input }) => searchUsdaProfiles(input.query)),
+  }),
+
+  places: router({
+    // Read-only Google Places lookup proxied server-side so the API key never
+    // reaches the client and FieldMask keeps billed fields minimal. Coordinates
+    // are only a search bias: they are never stored server-side.
+    search: publicProcedure
+      .input(
+        z.object({
+          query: z.string().trim().min(1).max(200),
+          languageCode: z.enum(["es", "en"]),
+          bias: z
+            .object({
+              latitude: z.number().min(-90).max(90),
+              longitude: z.number().min(-180).max(180),
+            })
+            .nullable()
+            .optional(),
+        }),
+      )
+      .query(({ input }) =>
+        searchPlaces({ query: input.query, languageCode: input.languageCode, bias: input.bias ?? null }),
+      ),
   }),
 
   // TODO: add feature routers here, e.g.

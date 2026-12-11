@@ -9,4 +9,6 @@ export const ENV = {
   forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
   // Server-only: USDA FoodData Central key. Never prefix with EXPO_PUBLIC_.
   usdaApiKey: process.env.USDA_FDC_API_KEY ?? "",
+  // Server-only: Google Places API key. Never prefix with EXPO_PUBLIC_.
+  googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY ?? "",
 };

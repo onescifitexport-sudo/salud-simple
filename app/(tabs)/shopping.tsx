@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -16,6 +17,7 @@ function formatAmount(amount: number, language: "es" | "en", currency: string) {
 
 export default function ShoppingScreen() {
   const { state, t, setScale, addManualItem, toggleListItem, undoListChange } = useSalud();
+  const router = useRouter();
   const [newItem, setNewItem] = useState("");
   const [category, setCategory] = useState<GroceryCategory>("other");
   const [showOptimize, setShowOptimize] = useState(false);
@@ -77,6 +79,17 @@ export default function ShoppingScreen() {
                     <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text>{(() => { const conflicts = findAllergyConflicts(item.name, state.profile.members); return conflicts.length > 0 ? <Text style={styles.itemAllergy}>{state.language === "es" ? "Posible alergia" : "Possible allergy"}: {describeAllergyConflicts(conflicts)}</Text> : null; })()}{vegetarianMembers(state.profile).length > 0 && isMeatName(item.name) ? <Text style={styles.itemVegetarian}>{state.language === "es" ? "No vegetariano" : "Not vegetarian"}</Text> : null}</View>
                     <Text style={styles.itemPrice}>{item.sampleEstimate ? formatAmount(item.sampleEstimate * item.quantity, state.language, state.profile.currency) : "—"}</Text>
                   </Pressable>
+                  {!item.checked ? (
+                    <Pressable
+                      style={styles.locateRow}
+                      accessibilityRole="button"
+                      accessibilityLabel={state.language === "es" ? `Dónde comprar ${item.name}` : `Where to buy ${item.name}`}
+                      onPress={() => router.push({ pathname: "/locator", params: { food: displayFoodName(state.language, item.name) } })}
+                    >
+                      <Ionicons name="map-outline" color={C.green} size={14} />
+                      <Text style={styles.locateText}>{state.language === "es" ? "Dónde comprar" : "Where to buy"}</Text>
+                    </Pressable>
+                  ) : null}
                   {index < items.length - 1 ? <View style={styles.itemDivider} /> : null}
                 </View>
               ))}
@@ -126,6 +139,8 @@ const styles = StyleSheet.create({
   itemQty: { color: C.muted, fontSize: 10 },
   itemAllergy: { color: C.red, fontSize: 10, fontWeight: "700" },
   itemVegetarian: { color: C.green, fontSize: 10, fontWeight: "700" },
+  locateRow: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingBottom: 8 },
+  locateText: { color: C.green, fontSize: 12, fontWeight: "700" },
   itemPrice: { color: C.muted, fontSize: 12, fontWeight: "600" },
   itemDivider: { height: 1, backgroundColor: C.outline, marginLeft: 33 },
   emptyText: { color: C.muted, fontSize: 13, lineHeight: 20, textAlign: "center" },

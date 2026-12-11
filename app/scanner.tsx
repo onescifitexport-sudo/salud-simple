@@ -161,6 +161,7 @@ export default function ScannerScreen() {
 
           {safety?.verdict !== "blocked" ? <Button title={added ? t("addedIngredients") : es ? "Añadir a mi lista" : "Add to my list"} icon="add" onPress={addProduct} /> : <Text style={styles.blockedText}>{es ? "Este producto está bloqueado por alergia y no se puede agregar." : "This product is blocked by allergy and cannot be added."}</Text>}
           {localMatch ? <Pressable onPress={() => router.push({ pathname: "/food-detail", params: { id: localMatch.id } })} style={styles.detailLink}><Text style={styles.detailLinkText}>{t("viewDetail")}</Text><Ionicons name="arrow-forward" size={15} color={C.green} /></Pressable> : null}
+          <Pressable onPress={() => router.push({ pathname: "/locator", params: { food: product.name ?? localMatch?.title ?? "" } })} style={styles.detailLink}><Text style={styles.detailLinkText}>{es ? "Dónde comprar este producto" : "Where to buy this product"}</Text><Ionicons name="map-outline" size={15} color={C.green} /></Pressable>
         </Card>
       ) : null}
 
