@@ -1,0 +1,14 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Area 15: Sincronización y sesión. La sincronización es voluntaria
+# (syncEnabled=false por defecto): sin cuenta iniciada debe explicarse que
+# todo queda en el dispositivo y NO debe enviarse nada a un servidor.
+- launchApp
+- tapOn:
+    text: "Perfil"
+- scrollUntilVisible:
+    element:
+      text: "Iniciar sesión"
+    direction: DOWN
+- assertVisible: "Iniciar sesión"
+- pressKey: Back

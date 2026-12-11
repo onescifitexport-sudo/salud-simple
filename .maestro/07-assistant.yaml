@@ -1,0 +1,21 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Area 10: Asistente. Sin el consentimiento "Asistente" activado, el envío
+# usa el ejemplo local etiquetado como tal; nunca afirma ser Gemini.
+# Con GEMINI_API_KEY en el servidor y consentimiento activo, la burbuja
+# real se etiqueta "Gemini" (verificar visualmente en el dispositivo).
+- launchApp
+- scrollUntilVisible:
+    element:
+      text: "Hablar con Salud Simple AI"
+    direction: DOWN
+- tapOn:
+    text: "Hablar con Salud Simple AI"
+- assertVisible: "Salud Simple AI"
+- tapOn:
+    text: "Escribe una idea"
+- inputText: "¿Qué puedo cocinar con lentejas?"
+- tapOn:
+    id: "Enviar ejemplo"
+- assertVisible: "¿Qué puedo cocinar con lentejas?"
+- pressKey: Back

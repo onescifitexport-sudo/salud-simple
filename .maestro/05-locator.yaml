@@ -1,0 +1,21 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Area 7: Smart Food Locator — búsqueda manual por ciudad (sin pedir
+# ubicación). Sin GOOGLE_MAPS_API_KEY en el servidor, el resultado correcto
+# es el estado "sin configuración", nunca resultados inventados.
+- launchApp
+- tapOn:
+    text: "Compras"
+- scrollUntilVisible:
+    element:
+      text: "Dónde comprar"
+    direction: DOWN
+- tapOn:
+    text: "Dónde comprar"
+- assertVisible: "Buscar establecimientos"
+- tapOn:
+    text: "Guadalajara"
+- inputText: "Guadalajara"
+- tapOn:
+    text: "Buscar establecimientos"
+- pressKey: Back

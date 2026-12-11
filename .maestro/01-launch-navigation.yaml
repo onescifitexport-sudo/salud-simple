@@ -1,0 +1,20 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Area 1: Inicio y navegación (pestañas principales)
+- launchApp
+- assertVisible: "Salud Simple"
+- tapOn:
+    text: "Alimentos"
+- assertVisible: "Alimentos"
+- tapOn:
+    text: "Compras"
+- assertVisible: "Compras"
+- tapOn:
+    text: "Check-in"
+- assertVisible: "¿Cómo te sientes hoy?"
+- tapOn:
+    text: "Perfil"
+- assertVisible: "Perfil"
+- tapOn:
+    text: "Inicio"
+- assertVisible: "Salud Simple"

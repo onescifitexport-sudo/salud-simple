@@ -1,0 +1,18 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Areas 4-5: Alimentos, detalle y comparador de tres alimentos
+- launchApp
+- tapOn:
+    text: "Alimentos"
+- assertVisible: "Alimentos"
+- tapOn:
+    text: "Lentejas"
+- assertVisible: "Comparar"
+- tapOn:
+    text: "Comparar"
+- assertVisible: "Comparar con contexto"
+- scrollUntilVisible:
+    element:
+      text: "Lentejas"
+    direction: DOWN
+- pressKey: Back

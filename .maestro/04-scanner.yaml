@@ -1,0 +1,25 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Area 6: Escáner — alternativa manual sin cámara y código no válido.
+# NOTA (dispositivo): en un dispositivo real, el primer acceso pide el
+# permiso de cámara; Maestro puede responder con:
+#   - tapOn: { text: "Permitir" }   (o "Allow" en inglés)
+# y la CameraView real solo se ejercita con cámara física/emulador con cámara.
+- launchApp
+- tapOn:
+    text: "Alimentos"
+- scrollUntilVisible:
+    element:
+      text: "Escáner de súper"
+    direction: DOWN
+- tapOn:
+    text: "Escáner de súper"
+- assertVisible: "Código de barras"
+# Código inválido: debe mostrar el error, nunca inventar un producto
+- tapOn:
+    text: "Código de barras"
+- inputText: "12"
+- tapOn:
+    text: "Buscar"
+- assertVisible: "Código no válido"
+- pressKey: Back

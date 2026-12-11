@@ -1,0 +1,23 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Areas 8-9: Compras (alta manual local) y Menús visuales
+- launchApp
+- tapOn:
+    text: "Compras"
+- assertVisible: "Compras"
+- tapOn:
+    text: "Agregar un artículo"
+- inputText: "Avena integral"
+- tapOn:
+    text: "Agregar"
+- assertVisible: "Avena integral"
+- tapOn:
+    text: "Inicio"
+- scrollUntilVisible:
+    element:
+      text: "Menús visuales"
+    direction: DOWN
+- tapOn:
+    text: "Menús visuales"
+- assertVisible: "3 ideas para comer rico"
+- pressKey: Back

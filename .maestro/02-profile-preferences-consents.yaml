@@ -1,0 +1,22 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Areas 2-3: Perfil, preferencias familiares, idioma y los cinco
+# consentimientos de IA (deben verse independientes y desactivados por defecto)
+- launchApp
+- tapOn:
+    text: "Perfil"
+- assertVisible: "Perfil"
+- assertVisible: "Consentimientos de IA: independientes"
+# Cambiar idioma a inglés y volver (las etiquetas de pestaña cambian)
+- tapOn:
+    text: "English"
+- assertVisible: "AI consents: independent"
+- tapOn:
+    text: "Español"
+- assertVisible: "Consentimientos de IA: independientes"
+# Estado de servicios (USDA / Places / Open Food Facts / Gemini)
+- scrollUntilVisible:
+    element:
+      text: "Estado de los servicios"
+    direction: DOWN
+- assertVisible: "Estado de los servicios"

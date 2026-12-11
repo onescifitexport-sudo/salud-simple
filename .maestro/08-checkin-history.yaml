@@ -1,0 +1,29 @@
+appId: space.manus.saludapp.t132728761931367
+---
+# Areas 11-14: Check-in diario, historial con gráficas, objetivo personal
+# y exportación. Todos los datos se escriben localmente con valores de
+# prueba evidentes (nunca datos personales reales).
+- launchApp
+- tapOn:
+    text: "Check-in"
+- assertVisible: "¿Cómo te sientes hoy?"
+- tapOn:
+    text: "Guardar mi check-in"
+- assertVisible: "Tu check-in de hoy está guardado"
+# Ir al historial desde el check-in
+- scrollUntilVisible:
+    element:
+      text: "Historial de bienestar"
+    direction: DOWN
+- tapOn:
+    text: "Historial de bienestar"
+- assertVisible: "Historial de bienestar"
+# Registrar una medida de peso de ejemplo
+- tapOn:
+    text: "Guardar medida"
+- scrollUntilVisible:
+    element:
+      text: "Exportar informe"
+    direction: DOWN
+- assertVisible: "Exportar informe"
+- pressKey: Back
