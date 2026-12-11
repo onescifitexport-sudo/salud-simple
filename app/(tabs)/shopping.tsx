@@ -7,7 +7,9 @@ import { useSalud } from "@/components/salud/provider";
 import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { CATEGORY_ORDER, CATEGORY_TRANSLATION, formatHouseholdMoney } from "@/lib/salud/model";
-import { isMeatName, vegetarianMembers } from "@/lib/salud/family-utils";
+import { contextualMembers, hasAiConsent, isMeatName, memberIsVegetarian, vegetarianMembers } from "@/lib/salud/family-utils";
+import { FOODS } from "@/lib/salud/data";
+import { trpc } from "@/lib/trpc";
 import type { GroceryCategory } from "@/lib/salud/model";
 import { displayFoodName } from "@/lib/salud/i18n";
 
@@ -22,6 +24,31 @@ export default function ShoppingScreen() {
   const [category, setCategory] = useState<GroceryCategory>("other");
   const [showOptimize, setShowOptimize] = useState(false);
   const [blockedMessage, setBlockedMessage] = useState("");
+  const shoppingConsent = hasAiConsent(state.profile, "shoppingOptimization");
+  const shoppingAi = trpc.ai.shoppingSuggestions.useMutation();
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<{ foodId: string; reason: string }[]>([]);
+  const requestShoppingAi = async () => {
+    if (!shoppingConsent || aiBusy) return;
+    setAiBusy(true);
+    try {
+      const result = await shoppingAi.mutateAsync({
+        language: state.language,
+        consentGranted: true,
+        members: contextualMembers(state.profile).map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m) })),
+        catalog: FOODS.map((f) => ({ id: f.id, nameEs: f.title, nameEn: f.titleEn })),
+        currentListNames: state.list.map((i) => i.name),
+      });
+      setAiSuggestions(result.available ? result.suggestions : []);
+      if (!result.available) {
+        setBlockedMessage(state.language === "es" ? "La IA no está disponible en el servidor; puedes agregar alimentos manualmente." : "AI is not available on the server; you can add items manually.");
+      }
+    } catch {
+      setAiSuggestions([]);
+    } finally {
+      setAiBusy(false);
+    }
+  };
   const estimatedTotal = useMemo(() => state.list.reduce((sum, item) => sum + (item.sampleEstimate ?? 0) * item.quantity, 0), [state.list]);
   const boughtTotal = useMemo(() => state.list.filter((item) => item.checked).reduce((sum, item) => sum + (item.sampleEstimate ?? 0) * item.quantity, 0), [state.list]);
   const uncheckedTotal = Math.max(0, estimatedTotal - boughtTotal);
@@ -100,7 +127,30 @@ export default function ShoppingScreen() {
 
       {state.lastListUndo ? <Button title={t("undo")} icon="arrow-undo-outline" variant="secondary" onPress={undoListChange} /> : null}
       <Button title={t("optimize")} icon="sparkles-outline" variant="secondary" onPress={() => setShowOptimize((current) => !current)} />
-      {showOptimize ? <Notice body={t("optimizeBody")} tone="blue" icon="bulb-outline" /> : null}
+            {showOptimize ? <Notice body={t("optimizeBody")} tone="blue" icon="bulb-outline" /> : null}
+      {showOptimize && shoppingConsent ? (
+        <Card style={styles.scaleCard}>
+          <Text style={styles.sectionSmall}>{state.language === "es" ? "Sugerencias con IA (Gemini)" : "AI suggestions (Gemini)"}</Text>
+          <Text style={styles.smallStat}>{state.language === "es" ? "Solo alimentos del catálogo real; las alergias se vuelven a comprobar. Sin precios ni valores inventados." : "Real catalog foods only; allergies are re-checked. No invented prices or values."}</Text>
+          <Button title={state.language === "es" ? (aiBusy ? "Consultando…" : "Sugerir compras con IA") : (aiBusy ? "Asking…" : "Suggest shopping with AI")} icon="sparkles-outline" variant="secondary" onPress={() => void requestShoppingAi()} />
+          {aiSuggestions.map((suggestion) => {
+            const food = FOODS.find((f) => f.id === suggestion.foodId);
+            if (!food) return null;
+            const label = displayFoodName(state.language, food.title);
+            return (
+              <View key={suggestion.foodId} style={styles.addWrap}>
+                <Text style={styles.smallStat}>{label}{suggestion.reason ? ` — ${suggestion.reason}` : ""}</Text>
+                <Button title={state.language === "es" ? "Agregar" : "Add"} icon="add-circle-outline" onPress={() => {
+                  const result = addManualItem(label, "other");
+                  if (result.blocked.length > 0) {
+                    setBlockedMessage(state.language === "es" ? "No se agregó por alergia declarada." : "Not added due to a declared allergy.");
+                  }
+                }} />
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
       <View style={styles.syncNote}><Ionicons name="phone-portrait-outline" size={15} color={C.green} /><Text style={styles.syncText}>{t("localSaved")}</Text></View>
     </Page>
   );

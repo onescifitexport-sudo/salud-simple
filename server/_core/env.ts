@@ -11,4 +11,7 @@ export const ENV = {
   usdaApiKey: process.env.USDA_FDC_API_KEY ?? "",
   // Server-only: Google Places API key. Never prefix with EXPO_PUBLIC_.
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY ?? "",
+  // Server-only Gemini credentials (Google AI Studio). Never EXPO_PUBLIC_*.
+  geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
 };

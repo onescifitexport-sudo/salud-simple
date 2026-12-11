@@ -30,10 +30,11 @@ const SERVICE_STATE_LABELS: Record<ServiceState, { es: string; en: string; color
   offline: { es: "Sin conexión", en: "Offline", color: C.muted },
 };
 
-const SERVICE_ROWS: { id: "usda" | "places" | "openFoodFacts"; es: string; en: string }[] = [
+const SERVICE_ROWS: { id: "usda" | "places" | "openFoodFacts" | "gemini"; es: string; en: string }[] = [
   { id: "usda", es: "USDA FoodData Central (nutrición verificada)", en: "USDA FoodData Central (verified nutrition)" },
   { id: "places", es: "Google Places (localizador)", en: "Google Places (locator)" },
   { id: "openFoodFacts", es: "Open Food Facts (escáner)", en: "Open Food Facts (scanner)" },
+  { id: "gemini", es: "Gemini (IA, solo con tus consentimientos)", en: "Gemini (AI, only with your consents)" },
 ];
 
 const SYNC_META_KEY = "salud-simple-sync-meta-v1";

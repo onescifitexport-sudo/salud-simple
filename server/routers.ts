@@ -8,6 +8,15 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { searchUsdaProfiles } from "./_core/usda";
 import { searchPlaces } from "./_core/places";
 import { getServiceStatuses } from "./_core/diagnostics";
+import { generateGeminiJson, isGeminiConfigured, reserveGeminiRequest } from "./_core/gemini";
+import {
+  sanitizeLabelAnalysis,
+  validateAssistantReply,
+  validateMenuSuggestions,
+  validateShoppingSuggestions,
+  labelVerdict,
+  type AiFamilyMember,
+} from "../lib/salud/ai-utils";
 import { allowRequest } from "./_core/ratelimit";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -33,6 +42,30 @@ const SYNC_LIMIT_PER_MINUTE = 60;
 function enforceSyncLimit(userId: number) {
   if (!allowRequest("sync", `user:${userId}`, SYNC_LIMIT_PER_MINUTE)) {
     throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many sync operations; slow down a moment." });
+  }
+}
+
+
+const AI_SYSTEM = [
+  "You are the AI helper inside Salud Simple, a family food planner.",
+  "Hard rules: never invent nutrition values, calories, prices, products or medical facts;",
+  "never claim any food is safe for a person with allergies; allergies and vegetarian",
+  "restrictions given by the user are absolute constraints. USDA data is the only source",
+  "for nutrient numbers, and you do not have it here, so do not provide numbers at all.",
+  "Reply with ONLY the requested JSON, no markdown.",
+].join(" ");
+
+const aiMemberInput = z.object({
+  name: z.string().max(40),
+  allergies: z.array(z.string().max(40)).max(12),
+  isVegetarian: z.boolean(),
+});
+
+/** Per-IP limit for AI generation endpoints (cost control). */
+function enforceAiLimit(ctx: { req: { ip?: string; socket?: { remoteAddress?: string } } }, namespace: string, limit: number) {
+  const id = ctx.req.ip ?? ctx.req.socket?.remoteAddress ?? "unknown";
+  if (!allowRequest(namespace, id, limit)) {
+    throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many AI requests; slow down a moment." });
   }
 }
 
@@ -91,6 +124,192 @@ export const appRouter = router({
       .query(({ input, ctx }) => {
         enforceSearchLimit(ctx.req, "places");
         return searchPlaces({ query: input.query, languageCode: input.languageCode, bias: input.bias ?? null });
+      }),
+  }),
+
+
+  // AI features (Gemini, server-only). Every procedure requires the caller to
+  // assert the matching per-purpose consent (`consentGranted: true`); the
+  // client only sends it when that consent is on in the profile (all five
+  // default off). No family data is accepted or forwarded without it, model
+  // output is re-validated server-side (catalog + allergy/vegetarian guards),
+  // and the model is never asked for numeric nutrition values.
+  ai: router({
+    status: publicProcedure.query(() => ({
+      available: isGeminiConfigured(),
+    })),
+
+    assistantChat: publicProcedure
+      .input(
+        z.object({
+          message: z.string().min(1).max(1_000),
+          language: z.enum(["es", "en"]),
+          consentGranted: z.literal(true),
+          familySummary: z.string().max(500).optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        enforceAiLimit(ctx, "ai-assistant", 10);
+        const quota = reserveGeminiRequest();
+        if (quota !== "ok") return { available: false as const, reply: null as string | null };
+        try {
+          const raw = await generateGeminiJson({
+            system: AI_SYSTEM,
+            prompt: [
+              `The user speaks ${input.language === "es" ? "Spanish" : "English"}.`,
+              input.familySummary ? `Household context the user chose to share: ${input.familySummary}` : "No household context was shared.",
+              "Never state nutrition numbers, calories, prices or medical advice. Never declare a food safe regarding allergies. Keep the reply under 120 words.",
+              `User message: ${input.message}`,
+              'Reply with JSON: {"reply": string}',
+            ].join("\n"),
+            schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] },
+            maxOutputTokens: 512,
+          });
+          await appendAuditLog(ctx.user?.id ?? null, "ai.assistant");
+          return { available: true as const, reply: validateAssistantReply((raw as { reply?: unknown })?.reply) };
+        } catch {
+          return { available: false as const, reply: null as string | null };
+        }
+      }),
+
+    suggestMenus: publicProcedure
+      .input(
+        z.object({
+          language: z.enum(["es", "en"]),
+          consentGranted: z.literal(true),
+          members: z.array(aiMemberInput).max(12),
+          catalog: z.array(z.object({
+            id: z.string().max(60),
+            title: z.string().max(120),
+            titleEn: z.string().max(120),
+            ingredients: z.array(z.object({ name: z.string().max(80) })).max(20),
+          })).min(1).max(60),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        enforceAiLimit(ctx, "ai-menus", 6);
+        const quota = reserveGeminiRequest();
+        if (quota !== "ok") return { available: false as const, suggestions: [], excludedNames: [] as string[] };
+        try {
+          const raw = await generateGeminiJson({
+            system: AI_SYSTEM,
+            prompt: [
+              `Language: ${input.language}. Household: ${JSON.stringify(input.members)}.`,
+              "Allergies and vegetarian restrictions are hard constraints: never suggest a meal containing them.",
+              "Choose only meal ids from this catalog:",
+              JSON.stringify(input.catalog),
+              'Reply with JSON: {"suggestions": [{"mealId": string, "reason": string}]}',
+            ].join("\n"),
+            schema: {
+              type: "object",
+              properties: { suggestions: { type: "array", items: { type: "object", properties: { mealId: { type: "string" }, reason: { type: "string" } }, required: ["mealId", "reason"] } } },
+              required: ["suggestions"],
+            },
+            maxOutputTokens: 768,
+          });
+          await appendAuditLog(ctx.user?.id ?? null, "ai.menus");
+          const members: AiFamilyMember[] = input.members;
+          const validated = validateMenuSuggestions((raw as { suggestions?: unknown })?.suggestions, input.catalog, members);
+          return { available: true as const, ...validated };
+        } catch {
+          return { available: false as const, suggestions: [], excludedNames: [] as string[] };
+        }
+      }),
+
+    shoppingSuggestions: publicProcedure
+      .input(
+        z.object({
+          language: z.enum(["es", "en"]),
+          consentGranted: z.literal(true),
+          members: z.array(aiMemberInput).max(12),
+          catalog: z.array(z.object({
+            id: z.string().max(60),
+            nameEs: z.string().max(120),
+            nameEn: z.string().max(120),
+          })).min(1).max(80),
+          currentListNames: z.array(z.string().max(120)).max(60),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        enforceAiLimit(ctx, "ai-shopping", 6);
+        const quota = reserveGeminiRequest();
+        if (quota !== "ok") return { available: false as const, suggestions: [], excludedNames: [] as string[] };
+        try {
+          const raw = await generateGeminiJson({
+            system: AI_SYSTEM,
+            prompt: [
+              `Language: ${input.language}. Household: ${JSON.stringify(input.members)}.`,
+              "Allergies are hard constraints. Never invent products, prices or nutrition values.",
+              "Recommend up to 5 foods from this catalog that are NOT already on the shopping list:",
+              JSON.stringify(input.catalog),
+              `Current list: ${JSON.stringify(input.currentListNames)}`,
+              'Reply with JSON: {"suggestions": [{"foodName": string, "reason": string}]}',
+            ].join("\n"),
+            schema: {
+              type: "object",
+              properties: { suggestions: { type: "array", items: { type: "object", properties: { foodName: { type: "string" }, reason: { type: "string" } }, required: ["foodName", "reason"] } } },
+              required: ["suggestions"],
+            },
+            maxOutputTokens: 768,
+          });
+          await appendAuditLog(ctx.user?.id ?? null, "ai.shopping");
+          const validated = validateShoppingSuggestions((raw as { suggestions?: unknown })?.suggestions, input.catalog, input.members);
+          return { available: true as const, ...validated };
+        } catch {
+          return { available: false as const, suggestions: [], excludedNames: [] as string[] };
+        }
+      }),
+
+    analyzeLabel: publicProcedure
+      .input(
+        z.object({
+          language: z.enum(["es", "en"]),
+          consentGranted: z.literal(true),
+          members: z.array(aiMemberInput).max(12),
+          text: z.string().min(1).max(4_000).optional(),
+          imageBase64: z.string().min(100).max(900_000).optional(),
+          imageMimeType: z.enum(["image/jpeg", "image/png"]).optional(),
+        })
+        .refine((value) => Boolean(value.text || value.imageBase64), { message: "text or image required" }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        enforceAiLimit(ctx, "ai-label", 6);
+        const quota = reserveGeminiRequest();
+        if (quota !== "ok") return { available: false as const, analysis: null, verdict: "unknown" as const, conflicts: [] };
+        try {
+          const raw = await generateGeminiJson({
+            system: AI_SYSTEM,
+            prompt: [
+              `Language: ${input.language}.`,
+              "Extract ONLY what the label/text declares: ingredient list and allergen declarations ('contains/may contain').",
+              "Never infer hidden ingredients and never claim the product is safe for anyone.",
+              input.text ? `Label text:\n${input.text}` : "Read the attached label photo.",
+              'Reply with JSON: {"declaredAllergens": string[], "ingredientsText": string, "summary": string}',
+            ].join("\n"),
+            schema: {
+              type: "object",
+              properties: {
+                declaredAllergens: { type: "array", items: { type: "string" } },
+                ingredientsText: { type: "string" },
+                summary: { type: "string" },
+              },
+              required: ["declaredAllergens", "ingredientsText", "summary"],
+            },
+            maxOutputTokens: 768,
+            imageBase64: input.imageBase64,
+            imageMimeType: input.imageMimeType,
+          });
+          await appendAuditLog(ctx.user?.id ?? null, "ai.label");
+          const analysis = sanitizeLabelAnalysis(raw);
+          const { verdict, conflicts } = labelVerdict(
+            analysis.declaredAllergens,
+            analysis.ingredientsText.length > 0,
+            input.members,
+          );
+          return { available: true as const, analysis, verdict, conflicts };
+        } catch {
+          return { available: false as const, analysis: null, verdict: "unknown" as const, conflicts: [] };
+        }
       }),
   }),
 

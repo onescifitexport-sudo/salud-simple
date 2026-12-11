@@ -6,7 +6,8 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle } from "@/components/salud/ui";
 import { describeAllergyConflicts } from "@/lib/salud/allergy-utils";
-import { isMeatName, mealHasMeat, vegetarianMembers } from "@/lib/salud/family-utils";
+import { contextualMembers, hasAiConsent, isMeatName, mealHasMeat, memberIsVegetarian, vegetarianMembers } from "@/lib/salud/family-utils";
+import { trpc } from "@/lib/trpc";
 import { MEALS, SAMPLE_ESTIMATES } from "@/lib/salud/data";
 import { displayFoodName } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
@@ -18,6 +19,33 @@ export default function MenusScreen() {
   const [noticeTone, setNoticeTone] = useState<"green" | "red">("green");
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const vegMembers = vegetarianMembers(state.profile);
+  const menuConsent = hasAiConsent(state.profile, "menuSuggestions");
+  const suggestMenus = trpc.ai.suggestMenus.useMutation();
+  const [aiSuggestions, setAiSuggestions] = useState<{ mealId: string; reason: string }[]>([]);
+  const [aiExcluded, setAiExcluded] = useState<string[]>([]);
+  const [aiBusy, setAiBusy] = useState(false);
+  const requestAiSuggestions = async () => {
+    if (!menuConsent || aiBusy) return;
+    setAiBusy(true);
+    try {
+      const result = await suggestMenus.mutateAsync({
+        language: state.language,
+        consentGranted: true,
+        members: contextualMembers(state.profile).map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m) })),
+        catalog: MEALS.map((m) => ({ id: m.id, title: m.title, titleEn: m.titleEn, ingredients: m.ingredients.map((i) => ({ name: i.name })) })),
+      });
+      setAiSuggestions(result.available ? result.suggestions : []);
+      setAiExcluded(result.available ? result.excludedNames : []);
+      if (!result.available) {
+        setNoticeTone("green");
+        setNotice(state.language === "es" ? "La IA no está disponible en el servidor; los menús locales siguen funcionando." : "AI is not available on the server; local menus keep working.");
+      }
+    } catch {
+      setAiSuggestions([]);
+    } finally {
+      setAiBusy(false);
+    }
+  };
   // With a vegetarian in the (active) family, meat-free meals come first.
   const orderedMeals = vegMembers.length > 0
     ? [...MEALS].sort((a, b) => Number(mealHasMeat(a.ingredients.map((i) => i.name))) - Number(mealHasMeat(b.ingredients.map((i) => i.name))))
@@ -30,6 +58,32 @@ export default function MenusScreen() {
         <View style={styles.scaleIntro}><Ionicons name="people-outline" size={17} color={C.green} /><Text style={styles.scaleTitle}>{t("portions")}</Text></View>
         <View style={styles.scaleRow}>{([1, 2, 4] as const).map((value) => <Chip key={value} title={`${value}×${value > 1 ? ` ${t("people")}` : ""}`} active={state.scale === value} onPress={() => setScale(value)} />)}</View>
       </Card>
+      {menuConsent ? (
+        <Card style={styles.scaleCard}>
+          <Text style={styles.scaleTitle}>{state.language === "es" ? "Sugerencias con IA (Gemini)" : "AI suggestions (Gemini)"}</Text>
+          <Text style={styles.mealDescription}>{state.language === "es" ? "Elige comidas del catálogo real y respeta alergias y vegetarianismo. Sin valores nutricionales inventados." : "Picks meals from the real catalog and respects allergies and vegetarianism. No invented nutrition values."}</Text>
+          <Button title={state.language === "es" ? (aiBusy ? "Consultando…" : "Sugerir menús con IA") : (aiBusy ? "Asking…" : "Suggest menus with AI")} icon="sparkles-outline" variant="secondary" onPress={() => void requestAiSuggestions()} />
+          {aiExcluded.length > 0 ? <Text style={styles.vegNote}>{state.language === "es" ? `Descartadas por restricciones familiares: ${aiExcluded.join(", ")}` : `Dropped due to family restrictions: ${aiExcluded.join(", ")}`}</Text> : null}
+          {aiSuggestions.map((suggestion) => {
+            const meal = MEALS.find((m) => m.id === suggestion.mealId);
+            if (!meal) return null;
+            return (
+              <View key={suggestion.mealId} style={styles.ingredientsBlock}>
+                <Text style={styles.mealTitle}>{state.language === "es" ? meal.title : meal.titleEn}</Text>
+                {suggestion.reason ? <Text style={styles.mealDescription}>{suggestion.reason}</Text> : null}
+                <Button title={t("addIngredients")} icon="add-circle-outline" onPress={() => {
+                  const usable = vegMembers.length > 0 ? meal.ingredients.filter((i) => !isMeatName(i.name)) : meal.ingredients;
+                  const result = addToList(usable.map((item) => ({ ...item, quantity: item.quantity * state.scale, source: "menu", sampleEstimate: SAMPLE_ESTIMATES[item.name] })));
+                  setNoticeTone(result.blocked.length > 0 ? "red" : "green");
+                  setNotice(result.blocked.length > 0
+                    ? (state.language === "es" ? "Algunos ingredientes no se agregaron por alergia." : "Some ingredients were not added due to allergy.")
+                    : (state.language === "es" ? "Ingredientes agregados a Compras." : "Ingredients added to Shopping."));
+                }} />
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
       {notice ? <Notice body={notice} tone={noticeTone} icon={noticeTone === "red" ? "warning-outline" : "checkmark-circle-outline"} /> : null}
       {orderedMeals.map((meal) => (
         <Card key={meal.id} style={styles.mealCard}>

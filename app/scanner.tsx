@@ -12,12 +12,39 @@ import { FOOD_NUTRITION, FOODS } from "@/lib/salud/data";
 import { normalizeFoodName } from "@/lib/salud/model";
 import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
 import { evaluateProductSafety, isValidBarcode, offApiUrl, offProductToScanned, type ScannedProduct } from "@/lib/salud/scanner-utils";
+import { hasAiConsent, memberIsVegetarian } from "@/lib/salud/family-utils";
+import { trpc } from "@/lib/trpc";
 
 type LookupError = "invalid" | "not-found" | "offline" | null;
 
 export default function ScannerScreen() {
   const router = useRouter();
   const { state, t, addToList } = useSalud();
+  const labelConsent = hasAiConsent(state.profile, "labelReading");
+  const analyzeLabel = trpc.ai.analyzeLabel.useMutation();
+  const [labelBusy, setLabelBusy] = useState(false);
+  const [labelResult, setLabelResult] = useState<{ verdict: string; summary: string; declaredAllergens: string[] } | null>(null);
+  const requestLabelAnalysis = async (text: string) => {
+    if (!labelConsent || labelBusy) return;
+    setLabelBusy(true);
+    try {
+      const result = await analyzeLabel.mutateAsync({
+        language: state.language,
+        consentGranted: true,
+        // Allergy protection always covers every member, regardless of the
+        // family-context toggle.
+        members: state.profile.members.map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m) })),
+        text,
+      });
+      setLabelResult(result.available && result.analysis
+        ? { verdict: result.verdict, summary: result.analysis.summary, declaredAllergens: result.analysis.declaredAllergens }
+        : { verdict: "unknown", summary: "", declaredAllergens: [] });
+    } catch {
+      setLabelResult({ verdict: "unknown", summary: "", declaredAllergens: [] });
+    } finally {
+      setLabelBusy(false);
+    }
+  };
   const es = state.language === "es";
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
@@ -144,6 +171,15 @@ export default function ScannerScreen() {
           {safety?.verdict === "blocked" ? <Notice body={es ? `No compatible: coincide con alergia de ${describeAllergyConflicts(safety.conflicts)}.` : `Not compatible: it matches an allergy of ${describeAllergyConflicts(safety.conflicts)}.`} tone="red" icon="warning-outline" /> : null}
           {safety?.verdict === "unknown" ? <Notice body={es ? "Información incompleta: no se puede confirmar que sea compatible. Revisa la etiqueta física antes de consumirlo." : "Incomplete information: compatibility cannot be confirmed. Check the physical label before eating it."} tone="yellow" icon="help-circle-outline" /> : null}
           {safety?.verdict === "compatible" ? <Notice body={es ? "Sin coincidencias con las alergias registradas y con información completa. Aun así, verifica la etiqueta." : "No matches with registered allergies and complete information. Still, verify the label."} tone="green" icon="shield-checkmark-outline" /> : null}
+          {labelConsent && product.ingredientsText ? (
+            <>
+              <Button title={es ? (labelBusy ? "Analizando…" : "Analizar ingredientes con IA") : (labelBusy ? "Analyzing…" : "Analyze ingredients with AI")} icon="sparkles-outline" variant="secondary" onPress={() => void requestLabelAnalysis(product.ingredientsText ?? "")} />
+              {labelResult?.verdict === "blocked" ? <Notice body={es ? `La IA detectó alérgenos declarados incompatibles: ${labelResult.declaredAllergens.join(", ")}. No lo consumas sin verificar la etiqueta.` : `AI found declared allergens that conflict: ${labelResult.declaredAllergens.join(", ")}. Do not eat it without checking the label.`} tone="red" icon="warning-outline" /> : null}
+              {labelResult?.verdict === "noDeclaredMatch" ? <Notice body={es ? "La IA no encontró alérgenos declarados en el texto. Esto NO garantiza seguridad: verifica siempre la etiqueta física." : "AI found no declared allergens in the text. This does NOT guarantee safety: always check the physical label."} tone="yellow" icon="information-circle-outline" /> : null}
+              {labelResult?.verdict === "unknown" ? <Notice body={es ? "El análisis de IA no está disponible o la información es insuficiente. No se afirma compatibilidad." : "AI analysis is unavailable or information is insufficient. Compatibility is not claimed."} tone="yellow" icon="help-circle-outline" /> : null}
+              {labelResult?.summary ? <Text style={styles.resultBody}>{labelResult.summary}</Text> : null}
+            </>
+          ) : null}
           <Notice body={t("allergyWarning")} tone="red" icon="warning-outline" />
           {blockedMessage ? <Notice body={blockedMessage} tone="red" icon="warning-outline" /> : null}
 

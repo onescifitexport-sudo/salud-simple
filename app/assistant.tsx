@@ -5,20 +5,49 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, C, Card, Notice, Page, PageTitle } from "@/components/salud/ui";
-import { hasAiConsent } from "@/lib/salud/family-utils";
+import { hasAiConsent, memberIsVegetarian } from "@/lib/salud/family-utils";
+import { trpc } from "@/lib/trpc";
 
 export default function AssistantScreen() {
   const router = useRouter();
   const { state, t } = useSalud();
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState<string[]>([]);
+  const [replies, setReplies] = useState<Record<number, { text: string; real: boolean }>>({});
+  const [busy, setBusy] = useState(false);
   const assistantConsent = hasAiConsent(state.profile, "assistant");
-  const send = (value = draft) => {
-    if (!assistantConsent) return;
+  const chat = trpc.ai.assistantChat.useMutation();
+  const send = async (value = draft) => {
+    if (!assistantConsent || busy) return;
     const clean = value.trim();
     if (!clean) return;
+    const index = sent.length;
     setSent((current) => [...current, clean]);
     setDraft("");
+    setBusy(true);
+    try {
+      // Family context is shared only when the user enabled it in Profile;
+      // otherwise the message goes alone.
+      const familySummary = state.profile.useFamilyContext
+        ? state.profile.members.map((m) => `${m.name}: allergies=[${m.allergies.join(", ")}], vegetarian=${memberIsVegetarian(m)}`).join("; ").slice(0, 500)
+        : undefined;
+      const result = await chat.mutateAsync({
+        message: clean,
+        language: state.language,
+        consentGranted: true,
+        familySummary,
+      });
+      setReplies((current) => ({
+        ...current,
+        [index]: result.available && result.reply
+          ? { text: result.reply, real: true }
+          : { text: t("exampleReply"), real: false },
+      }));
+    } catch {
+      setReplies((current) => ({ ...current, [index]: { text: t("exampleReply"), real: false } }));
+    } finally {
+      setBusy(false);
+    }
   };
   const topics = [
     { label: t("topicMeals"), icon: "restaurant-outline" as const, color: C.green },
@@ -32,7 +61,7 @@ export default function AssistantScreen() {
     <Page contentStyle={styles.page}>
       <BrandHeader onBack={() => router.back()} />
       <PageTitle title={t("assistantTitle")} eyebrow={t("preparing")} subtitle={t("assistantBody")} />
-      <Notice title={t("preparing")} body={t("pendingIntegrations")} tone="yellow" icon="sparkles-outline" />
+      {busy ? <Notice body={state.language === "es" ? "Consultando al asistente…" : "Asking the assistant…"} tone="blue" icon="sparkles-outline" /> : null}
       {!assistantConsent ? <Notice body={state.language === "es" ? "El asistente con IA está desactivado. Activa solo ese consentimiento en Perfil → Privacidad para usarlo." : "The AI assistant is off. Enable only that consent in Profile → Privacy to use it."} tone="blue" icon="lock-closed-outline" /> : null}
       <Card style={styles.greetingCard}>
         <View style={styles.avatar}><Ionicons name="sparkles" color={C.blue} size={20} /></View>
@@ -40,12 +69,12 @@ export default function AssistantScreen() {
         <Text style={styles.greetingBody}>{t("assistantBody")}</Text>
       </Card>
       <Text style={styles.sectionLabel}>{t("quickTopics")}</Text>
-      <View style={styles.topics}>{topics.map((topic) => <Pressable key={topic.label} onPress={() => send(topic.label)} style={styles.topic}><Ionicons name={topic.icon} size={16} color={topic.color} /><Text style={styles.topicText}>{topic.label}</Text><Ionicons name="arrow-up" size={14} color={C.muted} /></Pressable>)}</View>
+      <View style={styles.topics}>{topics.map((topic) => <Pressable key={topic.label} onPress={() => void send(topic.label)} style={styles.topic}><Ionicons name={topic.icon} size={16} color={topic.color} /><Text style={styles.topicText}>{topic.label}</Text><Ionicons name="arrow-up" size={14} color={C.muted} /></Pressable>)}</View>
       {sent.map((message, index) => (
-        <View key={`${index}-${message}`} style={styles.conversation}><View style={styles.userBubble}><Text style={styles.userText}>{message}</Text></View><View style={styles.sampleTag}><Ionicons name="information-circle-outline" size={13} color={C.blue} /><Text style={styles.sampleTagText}>{t("localExample")}</Text></View><Card style={styles.replyCard}><Text style={styles.replyText}>{t("exampleReply")}</Text></Card></View>
+        <View key={`${index}-${message}`} style={styles.conversation}><View style={styles.userBubble}><Text style={styles.userText}>{message}</Text></View><View style={styles.sampleTag}><Ionicons name={replies[index]?.real ? "sparkles-outline" : "information-circle-outline"} size={13} color={C.blue} /><Text style={styles.sampleTagText}>{replies[index]?.real ? "Gemini" : t("localExample")}</Text></View><Card style={styles.replyCard}><Text style={styles.replyText}>{replies[index]?.text ?? t("exampleReply")}</Text></Card></View>
       ))}
       <View style={styles.bottomNote}><Text style={styles.bottomNoteText}>{t("localExample")}</Text></View>
-      <View style={styles.composer}><TextInput value={draft} onChangeText={setDraft} onSubmitEditing={() => send()} placeholder={t("messagePlaceholder")} placeholderTextColor={C.muted} style={styles.input} returnKeyType="send" accessibilityLabel={t("messagePlaceholder")} /><Pressable onPress={() => send()} style={({ pressed }) => [styles.send, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={state.language === "es" ? "Enviar ejemplo" : "Send sample"}><Ionicons name="arrow-up" size={20} color={C.greenText} /></Pressable></View>
+      <View style={styles.composer}><TextInput value={draft} onChangeText={setDraft} onSubmitEditing={() => void send()} placeholder={t("messagePlaceholder")} placeholderTextColor={C.muted} style={styles.input} returnKeyType="send" accessibilityLabel={t("messagePlaceholder")} /><Pressable onPress={() => void send()} style={({ pressed }) => [styles.send, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={state.language === "es" ? "Enviar ejemplo" : "Send sample"}><Ionicons name="arrow-up" size={20} color={C.greenText} /></Pressable></View>
     </Page>
   );
 }

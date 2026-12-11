@@ -1,6 +1,7 @@
 import { ENV } from "./env";
 import { isPlacesConfigured } from "./places";
 import { isUsdaConfigured } from "./usda";
+import { isGeminiConfigured } from "./gemini";
 
 /**
  * Connectivity diagnostics for the external services Salud Simple depends on.
@@ -15,7 +16,7 @@ import { isUsdaConfigured } from "./usda";
  * - offline: the request never completed (network/DNS/timeout)
  */
 
-export type ServiceId = "usda" | "places" | "openFoodFacts";
+export type ServiceId = "usda" | "places" | "openFoodFacts" | "gemini";
 export type ServiceState = "connected" | "not_configured" | "error" | "offline";
 
 export interface ServiceStatus {
@@ -80,6 +81,16 @@ async function probePlaces(): Promise<ServiceState> {
   return classifyProbe({ configured: true, ...result });
 }
 
+async function probeGemini(): Promise<ServiceState> {
+  if (!isGeminiConfigured()) return "not_configured";
+  // Listing models proves key validity/reachability without generation cost.
+  const result = await probeHttp(
+    "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+    { headers: { "x-goog-api-key": ENV.geminiApiKey } },
+  );
+  return classifyProbe({ configured: true, ...result });
+}
+
 async function probeOpenFoodFacts(): Promise<ServiceState> {
   // A well-known product code; 404 would still prove reachability.
   const result = await probeHttp(
@@ -92,6 +103,7 @@ const PROBES: Record<ServiceId, () => Promise<ServiceState>> = {
   usda: probeUsda,
   places: probePlaces,
   openFoodFacts: probeOpenFoodFacts,
+  gemini: probeGemini,
 };
 
 export async function getServiceStatuses(): Promise<Record<ServiceId, ServiceStatus>> {
