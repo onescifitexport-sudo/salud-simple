@@ -89,6 +89,71 @@ export interface FoodCard {
   emoji: string;
 }
 
+export type NutritionValueStatus = "verified" | "estimated" | "unavailable";
+
+export interface NutrientProfile {
+  basis: "100g" | "100ml" | "serving";
+  servingSizeGrams: number | null;
+  energyKcal: number | null;
+  proteinG: number | null;
+  carbohydratesG: number | null;
+  sugarsG: number | null;
+  fatG: number | null;
+  saturatedFatG: number | null;
+  fiberG: number | null;
+  sodiumMg: number | null;
+  status: NutritionValueStatus;
+  sourceName: string | null;
+  sourceId: string | null;
+  sourceUrl: string | null;
+  accessedAt: string | null;
+  preparation: string | null;
+  notes: string;
+}
+
+export interface FoodNutritionRecord {
+  foodId: string;
+  profiles: NutrientProfile[];
+}
+
+/**
+ * Nutrient values remain null until a specific food, preparation and source
+ * have been verified. This schema intentionally does not infer values from
+ * generic food names or sample shopping estimates.
+ */
+export const FOOD_NUTRITION: Record<string, FoodNutritionRecord> = {
+  "greek-yogurt": {
+    foodId: "greek-yogurt",
+    profiles: [{
+      basis: "100g", servingSizeGrams: null, energyKcal: null, proteinG: null,
+      carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null,
+      fiberG: null, sodiumMg: null, status: "unavailable", sourceName: null,
+      sourceId: null, sourceUrl: null, accessedAt: null, preparation: null,
+      notes: "Requires brand and fat-content identification before importing values.",
+    }],
+  },
+  lentils: {
+    foodId: "lentils",
+    profiles: [{
+      basis: "100g", servingSizeGrams: null, energyKcal: null, proteinG: null,
+      carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null,
+      fiberG: null, sodiumMg: null, status: "unavailable", sourceName: null,
+      sourceId: null, sourceUrl: null, accessedAt: null, preparation: "cooked; cooking method unspecified",
+      notes: "Cooking method and drained state must be specified before importing values.",
+    }],
+  },
+  oats: {
+    foodId: "oats",
+    profiles: [{
+      basis: "100g", servingSizeGrams: null, energyKcal: null, proteinG: null,
+      carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null,
+      fiberG: null, sodiumMg: null, status: "unavailable", sourceName: null,
+      sourceId: null, sourceUrl: null, accessedAt: null, preparation: "dry; product type unspecified",
+      notes: "Oat type and processing must be specified before importing values.",
+    }],
+  },
+};
+
 export const FOODS: FoodCard[] = [
   { id: "greek-yogurt", title: "Yogur griego natural", titleEn: "Plain Greek yogurt", category: "Lácteo fermentado", categoryEn: "Fermented dairy", note: "La composición varía según marca y porción.", noteEn: "Nutrition varies by brand and serving size.", status: "reference", emoji: "🥣" },
   { id: "lentils", title: "Lentejas cocidas", titleEn: "Cooked lentils", category: "Legumbre", categoryEn: "Legume", note: "Ficha de ejemplo; verifica método de preparación.", noteEn: "Sample card; check how the product was prepared.", status: "estimated", emoji: "🫘" },
