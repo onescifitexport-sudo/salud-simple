@@ -1,5 +1,5 @@
 import { ENV } from "./env";
-import { usdaFoodToProfiles, type UsdaFood } from "../../lib/salud/usda";
+import { pickUsdaHit, usdaFoodToProfiles, type UsdaFood } from "../../lib/salud/usda";
 import type { NutrientProfile } from "../../lib/salud/data";
 
 /**
@@ -24,26 +24,26 @@ export function isUsdaConfigured(): boolean {
 
 export async function searchUsdaProfiles(
   query: string,
-): Promise<{ available: boolean; profiles: NutrientProfile[] }> {
-  if (!ENV.usdaApiKey) return { available: false, profiles: [] };
+): Promise<{ available: boolean; profiles: NutrientProfile[]; matchedDescription: string | null }> {
+  if (!ENV.usdaApiKey) return { available: false, profiles: [], matchedDescription: null };
 
   const url = new URL(`${USDA_BASE}/foods/search`);
   url.searchParams.set("query", query);
-  url.searchParams.set("pageSize", "1");
+  url.searchParams.set("pageSize", "5");
   url.searchParams.set("api_key", ENV.usdaApiKey);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) return { available: false, profiles: [] };
+    if (!response.ok) return { available: false, profiles: [], matchedDescription: null };
     const data = (await response.json()) as UsdaSearchResponse;
-    const topHit = data.foods?.[0];
-    if (!topHit) return { available: true, profiles: [] };
+    const hit = pickUsdaHit(data.foods ?? []);
+    if (!hit) return { available: true, profiles: [], matchedDescription: null };
     const accessedAt = new Date().toISOString().slice(0, 10);
-    return { available: true, profiles: usdaFoodToProfiles(topHit, accessedAt) };
+    return { available: true, profiles: usdaFoodToProfiles(hit, accessedAt), matchedDescription: hit.description ?? null };
   } catch {
-    return { available: false, profiles: [] };
+    return { available: false, profiles: [], matchedDescription: null };
   } finally {
     clearTimeout(timer);
   }

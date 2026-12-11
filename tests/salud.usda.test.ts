@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { usdaFoodToProfiles, type UsdaFood } from "../lib/salud/usda";
+import { pickUsdaHit, usdaFoodToProfiles, type UsdaFood } from "../lib/salud/usda";
 import { mergeRemoteProfiles, selectDisplayProfile, formatNutrientValue } from "../lib/salud/nutrition";
 import { formatHouseholdMoney, normalizeCurrencyCode } from "../lib/salud/model";
 import type { NutrientProfile } from "../lib/salud/data";
@@ -82,6 +82,22 @@ describe("mergeRemoteProfiles", () => {
     const unsourced = [{ ...localUnavailable, energyKcal: 999 }];
     expect(mergeRemoteProfiles(local, unsourced, "lentils")).toBe(local);
     expect(mergeRemoteProfiles(local, [], "lentils")).toBe(local);
+  });
+});
+
+describe("pickUsdaHit", () => {
+  const branded: UsdaFood = { fdcId: 1, dataType: "Branded", description: "Brand lentils soup" };
+  const srLegacy: UsdaFood = { fdcId: 2, dataType: "SR Legacy", description: "Lentils, cooked" };
+  const foundation: UsdaFood = { fdcId: 3, dataType: "Foundation", description: "Lentils, mature seeds, raw" };
+
+  it("prefers Foundation, then SR Legacy, over Branded hits", () => {
+    expect(pickUsdaHit([branded, srLegacy])?.fdcId).toBe(2);
+    expect(pickUsdaHit([branded, srLegacy, foundation])?.fdcId).toBe(3);
+    expect(pickUsdaHit([])).toBeNull();
+  });
+
+  it("falls back to USDA ranking when only branded hits exist", () => {
+    expect(pickUsdaHit([branded])?.fdcId).toBe(1);
   });
 });
 

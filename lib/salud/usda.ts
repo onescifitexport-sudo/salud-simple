@@ -70,6 +70,19 @@ const BY_NAME: Array<[RegExp, NutrientField]> = [
   [/^sodium/i, "sodiumMg"],
 ];
 
+/**
+ * Picks the most trustworthy hit for a generic food query: Foundation and
+ * SR Legacy foods are laboratory-analyzed reference data, so they win over
+ * Branded entries (whose labels vary by product). Falls back to USDA's own
+ * ranking when neither is present (e.g. a brand-name query).
+ */
+export function pickUsdaHit(foods: UsdaFood[]): UsdaFood | null {
+  if (foods.length === 0) return null;
+  const rank = (food: UsdaFood) =>
+    food.dataType === "Foundation" ? 0 : food.dataType === "SR Legacy" ? 1 : 2;
+  return foods.reduce((best, food) => (rank(food) < rank(best) ? food : best), foods[0]);
+}
+
 function cleanValue(value: number | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
