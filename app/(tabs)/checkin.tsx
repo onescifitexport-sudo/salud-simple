@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { router } from "expo-router";
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
 import type { HabitId } from "@/lib/salud/model";
@@ -48,6 +49,7 @@ export default function CheckinScreen() {
         })}</View>
       </View>
       <Button title={saved ? t("savedCheckin") : t("saveCheckin")} icon={saved ? "checkmark-circle-outline" : "checkmark"} onPress={onSave} />
+      <Button title={state.language === "es" ? "Ver historial y evolución" : "View history and evolution"} icon="analytics-outline" variant="secondary" onPress={() => router.push("/history")} />
       {saved ? <Notice body={t("savedCheckin")} tone="green" icon="checkmark-circle-outline" /> : null}
 
       <View style={styles.block}><SectionTitle title={t("quickHelp")} /><View style={styles.quickHelpList}><Card style={styles.helpCard}><Ionicons name="heart-outline" color={C.green} size={19} /><Text style={styles.helpTitle}>{t("hardDay")}</Text><Text style={styles.helpBody}>{state.language === "es" ? "Respira un momento y elige una cosa amable para ti." : "Take a breath and choose one kind thing for yourself."}</Text></Card><Card style={styles.helpCard}><Ionicons name="restaurant-outline" color={C.blue} size={19} /><Text style={styles.helpTitle}>{t("restaurant")}</Text><Text style={styles.helpBody}>{state.language === "es" ? "Elige algo que te guste; si lo necesitas, pregunta por ingredientes." : "Choose something you enjoy; ask about ingredients if you need to."}</Text></Card></View></View>
