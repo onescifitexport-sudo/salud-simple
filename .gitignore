@@ -65,3 +65,8 @@ Thumbs.db
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
+
+# secrets - server env files, never commit (.env.example stays tracked)
+.env
+.env.production
+.env.*.local
