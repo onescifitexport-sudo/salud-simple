@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import { partitionByAllergy, type BlockedItem } from "@/lib/salud/allergy-utils";
 import { DEFAULT_STATE, STORAGE_KEY, normalizeFoodName } from "@/lib/salud/model";
 import type { CheckIn, GroceryCategory, HabitId, Language, NewGroceryItem, Profile, RestQuality, SaludState } from "@/lib/salud/model";
 import { t } from "@/lib/salud/i18n";
@@ -14,8 +15,8 @@ interface SaludContextValue {
   t: (key: CopyKey) => string;
   setLanguage: (language: Language) => void;
   setScale: (scale: 1 | 2 | 4) => void;
-  addToList: (items: NewGroceryItem[]) => void;
-  addManualItem: (name: string, category?: GroceryCategory) => void;
+  addToList: (items: NewGroceryItem[]) => { added: number; blocked: BlockedItem<NewGroceryItem>[] };
+  addManualItem: (name: string, category?: GroceryCategory) => { added: boolean; blocked: BlockedItem<NewGroceryItem>[] };
   toggleListItem: (id: string) => void;
   undoListChange: () => void;
   updateProfile: (patch: Partial<Profile>) => void;
@@ -45,6 +46,8 @@ function parseStored(value: string): SaludState {
 
 export function SaludProvider({ children }: React.PropsWithChildren) {
   const [state, setState] = useState<SaludState>(DEFAULT_STATE);
+  const stateRef = useRef(state);
+  useEffect(() => { stateRef.current = state; }, [state]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -80,21 +83,23 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
   }, []);
 
   const addToList = useCallback((items: NewGroceryItem[]) => {
-    setState((current) => {
-      const undo = current.list.map((item) => ({ ...item }));
-      return { ...current, list: mergeGroceryItems(current.list, items, newId), lastListUndo: undo };
-    });
+    // Allergy guard: items matching a declared family allergy never enter the list.
+    const { allowed, blocked } = partitionByAllergy(items, stateRef.current.profile.members);
+    if (allowed.length > 0) {
+      setState((current) => {
+        const undo = current.list.map((item) => ({ ...item }));
+        return { ...current, list: mergeGroceryItems(current.list, allowed, newId), lastListUndo: undo };
+      });
+    }
+    return { added: allowed.length, blocked };
   }, []);
 
   const addManualItem = useCallback((name: string, category: GroceryCategory = "other") => {
     const clean = name.trim();
-    if (!clean) return;
-    setState((current) => {
-      const undo = current.list.map((item) => ({ ...item }));
-      const list = mergeGroceryItems(current.list, [{ name: clean, category, quantity: 1, source: "manual" }], newId);
-      return { ...current, list, lastListUndo: undo };
-    });
-  }, []);
+    if (!clean) return { added: false, blocked: [] };
+    const { added, blocked } = addToList([{ name: clean, category, quantity: 1, source: "manual" }]);
+    return { added: added > 0, blocked };
+  }, [addToList]);
 
   const toggleListItem = useCallback((id: string) => {
     setState((current) => ({

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
+import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { CATEGORY_ORDER, CATEGORY_TRANSLATION } from "@/lib/salud/model";
 import type { GroceryCategory } from "@/lib/salud/model";
 import { displayFoodName } from "@/lib/salud/i18n";
@@ -17,11 +18,23 @@ export default function ShoppingScreen() {
   const [newItem, setNewItem] = useState("");
   const [category, setCategory] = useState<GroceryCategory>("other");
   const [showOptimize, setShowOptimize] = useState(false);
+  const [blockedMessage, setBlockedMessage] = useState("");
   const estimatedTotal = useMemo(() => state.list.reduce((sum, item) => sum + (item.sampleEstimate ?? 0) * item.quantity, 0), [state.list]);
   const boughtTotal = useMemo(() => state.list.filter((item) => item.checked).reduce((sum, item) => sum + (item.sampleEstimate ?? 0) * item.quantity, 0), [state.list]);
   const uncheckedTotal = Math.max(0, estimatedTotal - boughtTotal);
   const percent = state.profile.budget ? (estimatedTotal / state.profile.budget) * 100 : 0;
-  const addItem = () => { addManualItem(newItem, category); setNewItem(""); };
+  const addItem = () => {
+    const result = addManualItem(newItem, category);
+    if (result.blocked.length > 0) {
+      const detail = result.blocked.map((entry) => describeAllergyConflicts(entry.conflicts)).join(", ");
+      setBlockedMessage(state.language === "es"
+        ? `No se agregó "${newItem.trim()}" porque coincide con una alergia declarada (${detail}).`
+        : `"${newItem.trim()}" was not added because it matches a declared allergy (${detail}).`);
+      return;
+    }
+    setBlockedMessage("");
+    setNewItem("");
+  };
 
   return (
     <Page>
@@ -46,6 +59,7 @@ export default function ShoppingScreen() {
         <Pressable onPress={addItem} disabled={!newItem.trim()} style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.75 }, !newItem.trim() && { opacity: 0.45 }]} accessibilityRole="button" accessibilityLabel={t("add")}><Ionicons name="add" size={22} color={C.greenText} /></Pressable>
       </View>
       <View style={styles.categoryPicker}>{CATEGORY_ORDER.map((item) => <Chip key={item} title={t(CATEGORY_TRANSLATION[item] as never)} active={category === item} onPress={() => setCategory(item)} style={styles.categoryChip} />)}</View>
+      {blockedMessage ? <Notice body={blockedMessage} tone="red" icon="warning-outline" /> : null}
 
       <View style={styles.listHeader}><SectionTitle title={t("listDemo")} /><Text style={styles.itemCount}>{state.list.length}</Text></View>
       {state.list.length === 0 ? <Card><Text style={styles.emptyText}>{t("emptyList")}</Text></Card> : CATEGORY_ORDER.map((group) => {
@@ -59,7 +73,7 @@ export default function ShoppingScreen() {
                 <View key={item.id}>
                   <Pressable style={styles.itemRow} onPress={() => toggleListItem(item.id)} accessibilityRole="checkbox" accessibilityState={{ checked: item.checked }}>
                     <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>{item.checked ? <Ionicons name="checkmark" size={15} color={C.greenText} /> : null}</View>
-                    <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text></View>
+                    <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text>{(() => { const conflicts = findAllergyConflicts(item.name, state.profile.members); return conflicts.length > 0 ? <Text style={styles.itemAllergy}>{state.language === "es" ? "Posible alergia" : "Possible allergy"}: {describeAllergyConflicts(conflicts)}</Text> : null; })()}</View>
                     <Text style={styles.itemPrice}>{item.sampleEstimate ? formatAmount(item.sampleEstimate * item.quantity, state.language) : "—"}</Text>
                   </Pressable>
                   {index < items.length - 1 ? <View style={styles.itemDivider} /> : null}
@@ -109,6 +123,7 @@ const styles = StyleSheet.create({
   itemName: { color: C.text, fontWeight: "600", fontSize: 13 },
   itemChecked: { color: C.muted, textDecorationLine: "line-through" },
   itemQty: { color: C.muted, fontSize: 10 },
+  itemAllergy: { color: C.red, fontSize: 10, fontWeight: "700" },
   itemPrice: { color: C.muted, fontSize: 12, fontWeight: "600" },
   itemDivider: { height: 1, backgroundColor: C.outline, marginLeft: 33 },
   emptyText: { color: C.muted, fontSize: 13, lineHeight: 20, textAlign: "center" },

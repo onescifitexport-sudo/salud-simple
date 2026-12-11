@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { BrandHeader, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
 import { NutrientProfileView } from "@/components/salud/nutrition-profile";
 import { useSalud } from "@/components/salud/provider";
+import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { FOOD_NUTRITION, FOODS } from "@/lib/salud/data";
 import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
 
@@ -24,6 +25,10 @@ export default function ComparisonScreen() {
     () => selected.map((id) => FOODS.find((item) => item.id === id) ?? null),
     [selected],
   );
+  const allergyConflicts = foods.map((food) => food
+    ? [...findAllergyConflicts(food.title, state.profile.members), ...findAllergyConflicts(food.titleEn, state.profile.members)]
+      .filter((conflict, i, all) => all.findIndex((c) => c.memberId === conflict.memberId && c.allergy === conflict.allergy) === i)
+    : []);
 
   const choose = (side: Slot, id: string) => {
     setSelected((current) => {
@@ -81,6 +86,7 @@ export default function ComparisonScreen() {
             <Text style={styles.foodName}>{english ? food.titleEn : food.title}</Text>
             <Text style={styles.foodCategory}>{english ? food.categoryEn : food.category}</Text>
             <Text style={styles.note}>{english ? food.noteEn : food.note}</Text>
+            {allergyConflicts[index].length > 0 ? <Text style={styles.allergyAlert}>{english ? "Possible allergy" : "Posible alergia"}: {describeAllergyConflicts(allergyConflicts[index])}</Text> : null}
             <View style={styles.statusRow}>
               <Ionicons name={food.status === "reference" ? "checkmark-circle-outline" : food.status === "estimated" ? "alert-circle-outline" : "help-circle-outline"} size={15} color={food.status === "reference" ? C.green : C.yellow} />
               <Text style={styles.statusText}>
@@ -109,8 +115,8 @@ export default function ComparisonScreen() {
         tone="red"
         icon="shield-checkmark-outline"
         body={english
-          ? "Before choosing, check household allergies and the physical package label. This comparison screen does not yet apply member-specific allergy filtering."
-          : "Antes de elegir, revisa las alergias del hogar y la etiqueta física del empaque. Esta pantalla todavía no aplica filtros de alergias por integrante."}
+          ? "Before choosing, check household allergies and the physical package label. Foods matching a declared allergy are flagged on their card, and adding them to your list is blocked."
+          : "Antes de elegir, revisa las alergias del hogar y la etiqueta física del empaque. Los alimentos que coinciden con una alergia declarada se marcan en su tarjeta y no pueden agregarse a tu lista."}
       />
       <Card>
         <Text style={styles.conclusionTitle}>{english ? "A comparison doesn't choose for you" : "Una comparación no decide por ti"}</Text>
@@ -138,6 +144,7 @@ const styles = StyleSheet.create({
   foodName: { color: C.text, fontSize: 14, fontWeight: "700" },
   foodCategory: { color: C.muted, fontSize: 10 },
   note: { color: C.muted, fontSize: 12, lineHeight: 18 },
+  allergyAlert: { color: C.red, fontSize: 11, fontWeight: "700" },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 3 },
   statusText: { color: C.muted, fontSize: 10, fontWeight: "600" },
   conclusionTitle: { color: C.text, fontSize: 14, fontWeight: "700" },

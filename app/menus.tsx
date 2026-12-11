@@ -5,6 +5,7 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle } from "@/components/salud/ui";
+import { describeAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { MEALS, SAMPLE_ESTIMATES } from "@/lib/salud/data";
 import { displayFoodName } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
@@ -13,6 +14,7 @@ export default function MenusScreen() {
   const router = useRouter();
   const { state, t, setScale, addToList } = useSalud();
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState<"green" | "red">("green");
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   return (
     <Page>
@@ -22,7 +24,7 @@ export default function MenusScreen() {
         <View style={styles.scaleIntro}><Ionicons name="people-outline" size={17} color={C.green} /><Text style={styles.scaleTitle}>{t("portions")}</Text></View>
         <View style={styles.scaleRow}>{([1, 2, 4] as const).map((value) => <Chip key={value} title={`${value}×${value > 1 ? ` ${t("people")}` : ""}`} active={state.scale === value} onPress={() => setScale(value)} />)}</View>
       </Card>
-      {notice ? <Notice body={notice} tone="green" icon="checkmark-circle-outline" /> : null}
+      {notice ? <Notice body={notice} tone={noticeTone} icon={noticeTone === "red" ? "warning-outline" : "checkmark-circle-outline"} /> : null}
       {MEALS.map((meal) => (
         <Card key={meal.id} style={styles.mealCard}>
           <View style={styles.imageWrap}>
@@ -38,8 +40,17 @@ export default function MenusScreen() {
               <Text style={styles.ingredientsText}>{meal.ingredients.map((item) => `${displayFoodName(state.language, item.name)}${state.scale > 1 ? ` ×${item.quantity * state.scale}` : ""}`).join(" · ")}</Text>
             </View>
             <Button title={t("addIngredients")} icon="add-circle-outline" onPress={() => {
-              addToList(meal.ingredients.map((item) => ({ ...item, quantity: item.quantity * state.scale, source: "menu", sampleEstimate: SAMPLE_ESTIMATES[item.name] })));
-              setNotice(t("addedIngredients"));
+              const result = addToList(meal.ingredients.map((item) => ({ ...item, quantity: item.quantity * state.scale, source: "menu", sampleEstimate: SAMPLE_ESTIMATES[item.name] })));
+              if (result.blocked.length > 0) {
+                const detail = result.blocked.map((entry) => `${displayFoodName(state.language, entry.item.name)} (${describeAllergyConflicts(entry.conflicts)})`).join(" · ");
+                setNoticeTone("red");
+                setNotice(state.language === "es"
+                  ? `No se agregaron por alergia: ${detail}.${result.added > 0 ? ` Sí se agregaron ${result.added} ingrediente(s).` : ""}`
+                  : `Not added due to allergy: ${detail}.${result.added > 0 ? ` ${result.added} ingredient(s) were added.` : ""}`);
+              } else {
+                setNoticeTone("green");
+                setNotice(t("addedIngredients"));
+              }
             }} />
           </View>
         </Card>
