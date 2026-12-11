@@ -2,12 +2,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { partitionByAllergy, type BlockedItem } from "@/lib/salud/allergy-utils";
-import { DEFAULT_STATE, STORAGE_KEY, normalizeAiConsents, normalizeCountryCode, normalizeFoodName, normalizeUnits } from "@/lib/salud/model";
-import type { CheckIn, GroceryCategory, HabitId, Language, NewGroceryItem, Profile, RestQuality, SaludState, WellbeingEntry, WellbeingGoal } from "@/lib/salud/model";
+import { DEFAULT_STATE, STORAGE_KEY, normalizeAiConsents, normalizeCountryCode, normalizeDailyGoal, normalizeFoodName, normalizeUnits } from "@/lib/salud/model";
+import type { CheckIn, GroceryCategory, HabitId, Language, MealLogEntry, NewGroceryItem, PantryItem, Profile, RestQuality, SaludState, WellbeingEntry, WellbeingGoal } from "@/lib/salud/model";
 import { t } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
 import { mergeGroceryItems, toggleGroceryItem } from "@/lib/salud/list-utils";
 import { markCheckInSaved, updateCheckInDraft } from "@/lib/salud/checkin-utils";
+import { normalizeMealLogEntries, normalizePantryItems, removeMealLogEntry, removePantryItem, upsertMealLogEntry, upsertPantryItem, type NewMealLogEntry } from "@/lib/salud/diary-utils";
 import { entryFromCheckIn, normalizeWellbeingEntries, normalizeWellbeingGoals, removeWellbeingEntry, removeWellbeingGoal, upsertWellbeingEntry, upsertWellbeingGoal } from "@/lib/salud/wellbeing-utils";
 
 interface SaludContextValue {
@@ -34,6 +35,10 @@ interface SaludContextValue {
   removeWellbeingEntry: (id: string) => void;
   upsertWellbeingGoal: (goal: Omit<WellbeingGoal, "id"> & { id?: string }) => void;
   removeWellbeingGoal: (id: string) => void;
+  addMealLogEntry: (entry: NewMealLogEntry) => void;
+  removeMealLogEntry: (id: string) => void;
+  upsertPantryItem: (item: Omit<PantryItem, "id"> & { id?: string }) => void;
+  removePantryItem: (id: string) => void;
   resetLocalData: () => Promise<void>;
 }
 
@@ -53,10 +58,14 @@ function parseStored(value: string): SaludState {
       country: normalizeCountryCode(parsed.profile?.country),
       units: normalizeUnits(parsed.profile?.units),
       syncEnabled: parsed.profile?.syncEnabled === true,
+      calorieGoalKcal: normalizeDailyGoal(parsed.profile?.calorieGoalKcal, 20000),
+      proteinGoalG: normalizeDailyGoal(parsed.profile?.proteinGoalG, 2000),
     },
     list: Array.isArray(parsed.list) ? parsed.list : DEFAULT_STATE.list,
     wellbeing: normalizeWellbeingEntries(parsed.wellbeing),
     goals: normalizeWellbeingGoals(parsed.goals),
+    mealLog: normalizeMealLogEntries(parsed.mealLog),
+    pantry: normalizePantryItems(parsed.pantry),
   };
 }
 
@@ -130,7 +139,10 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
   }, []);
 
   const updateProfile = useCallback((patch: Partial<Profile>) => {
-    setState((current) => ({ ...current, profile: { ...current.profile, ...patch } }));
+    const clean: Partial<Profile> = { ...patch };
+    if ("calorieGoalKcal" in patch) clean.calorieGoalKcal = normalizeDailyGoal(patch.calorieGoalKcal, 20000);
+    if ("proteinGoalG" in patch) clean.proteinGoalG = normalizeDailyGoal(patch.proteinGoalG, 2000);
+    setState((current) => ({ ...current, profile: { ...current.profile, ...clean } }));
   }, []);
 
   const replaceState = useCallback((next: SaludState) => {
@@ -144,10 +156,14 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
         country: normalizeCountryCode(next.profile?.country),
         units: normalizeUnits(next.profile?.units),
         syncEnabled: next.profile?.syncEnabled === true,
+        calorieGoalKcal: normalizeDailyGoal(next.profile?.calorieGoalKcal, 20000),
+        proteinGoalG: normalizeDailyGoal(next.profile?.proteinGoalG, 2000),
       },
       list: Array.isArray(next.list) ? next.list : DEFAULT_STATE.list,
       wellbeing: normalizeWellbeingEntries(next.wellbeing),
       goals: normalizeWellbeingGoals(next.goals),
+      mealLog: normalizeMealLogEntries(next.mealLog),
+      pantry: normalizePantryItems(next.pantry),
     });
   }, []);
 
@@ -223,6 +239,30 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
     setState((current) => ({ ...current, goals: removeWellbeingGoal(current.goals ?? [], id) }));
   }, []);
 
+  const addMealLogEntry = useCallback((input: NewMealLogEntry) => {
+    setState((current) => {
+      const entry: MealLogEntry = { ...input, id: newId() };
+      const normalized = normalizeMealLogEntries([entry])[0];
+      return normalized ? { ...current, mealLog: upsertMealLogEntry(current.mealLog ?? [], normalized) } : current;
+    });
+  }, []);
+
+  const removeMealLogEntryAction = useCallback((id: string) => {
+    setState((current) => ({ ...current, mealLog: removeMealLogEntry(current.mealLog ?? [], id) }));
+  }, []);
+
+  const upsertPantryItemAction = useCallback((input: Omit<PantryItem, "id"> & { id?: string }) => {
+    setState((current) => {
+      const item: PantryItem = { ...input, id: input.id ?? newId() };
+      const normalized = normalizePantryItems([item])[0];
+      return normalized ? { ...current, pantry: upsertPantryItem(current.pantry ?? [], normalized) } : current;
+    });
+  }, []);
+
+  const removePantryItemAction = useCallback((id: string) => {
+    setState((current) => ({ ...current, pantry: removePantryItem(current.pantry ?? [], id) }));
+  }, []);
+
   const resetLocalData = useCallback(async () => {
     await AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
     setState(DEFAULT_STATE);
@@ -251,8 +291,10 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
     removeWellbeingEntry: removeWellbeingEntryAction,
     upsertWellbeingGoal: upsertWellbeingGoalAction,
     removeWellbeingGoal: removeWellbeingGoalAction,
+    addMealLogEntry, removeMealLogEntry: removeMealLogEntryAction,
+    upsertPantryItem: upsertPantryItemAction, removePantryItem: removePantryItemAction,
     resetLocalData,
-  }), [state, hydrated, setLanguage, setScale, addToList, addManualItem, toggleListItem, undoListChange, updateProfile, replaceState, addAllergy, removeAllergy, setEnergy, setWater, setRest, toggleHabit, saveCheckIn, upsertWellbeingEntryAction, removeWellbeingEntryAction, upsertWellbeingGoalAction, removeWellbeingGoalAction, resetLocalData]);
+  }), [state, hydrated, setLanguage, setScale, addToList, addManualItem, toggleListItem, undoListChange, updateProfile, replaceState, addAllergy, removeAllergy, setEnergy, setWater, setRest, toggleHabit, saveCheckIn, upsertWellbeingEntryAction, removeWellbeingEntryAction, upsertWellbeingGoalAction, removeWellbeingGoalAction, addMealLogEntry, removeMealLogEntryAction, upsertPantryItemAction, removePantryItemAction, resetLocalData]);
 
   return <SaludContext.Provider value={value}>{children}</SaludContext.Provider>;
 }

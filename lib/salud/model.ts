@@ -32,6 +32,40 @@ export interface Profile {
   /** Explicit opt-in for uploading this household state to the account server.
    *  Defaults to false: nothing leaves the device until the user turns it on. */
   syncEnabled: boolean;
+  /** Optional daily goals for the food diary. Null = no goal set (never invented). */
+  calorieGoalKcal: number | null;
+  proteinGoalG: number | null;
+}
+
+/** A positive, bounded daily goal, or null when unset/invalid. */
+export function normalizeDailyGoal(value: unknown, max: number): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 && n <= max ? Math.round(n) : null;
+}
+
+export type MealType = "breakfast" | "lunch" | "dinner" | "snack";
+
+/** One food logged in the diary, with the nutrient profile snapshot used. */
+export interface MealLogEntry {
+  id: string;
+  memberId: string;
+  date: string; // YYYY-MM-DD
+  mealType: MealType;
+  foodId: string | null;
+  name: string;
+  amountGrams: number | null;
+  profile: import("./data").NutrientProfile | null;
+}
+
+export interface PantryItem {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  category: GroceryCategory;
+  expiresOn: string | null; // YYYY-MM-DD, null = no date declared
+  addedOn: string; // YYYY-MM-DD or ""
 }
 
 export function normalizeCountryCode(value: string | undefined | null): string {
@@ -140,6 +174,8 @@ export interface SaludState {
    *  without it: an empty history simply means "nothing registered yet". */
   wellbeing: WellbeingEntry[];
   goals: WellbeingGoal[];
+  mealLog: MealLogEntry[];
+  pantry: PantryItem[];
   lastListUndo: GroceryItem[] | null;
 }
 
@@ -159,6 +195,8 @@ export const DEFAULT_STATE: SaludState = {
     country: "",
     units: "metric",
     syncEnabled: false,
+    calorieGoalKcal: null,
+    proteinGoalG: null,
     members: [
       {
         id: "member-1",
@@ -185,6 +223,8 @@ export const DEFAULT_STATE: SaludState = {
   checkIn: null,
   wellbeing: [],
   goals: [],
+  mealLog: [],
+  pantry: [],
   lastListUndo: null,
 };
 
