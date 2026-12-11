@@ -5,7 +5,9 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, Button, C, Card, Chip, IconTile, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
-import { FOODS } from "@/lib/salud/data";
+import { FOODS, FOOD_NUTRITION } from "@/lib/salud/data";
+import { filterFoodsByCountry, normalizeCountryCode, profileProvenance } from "@/lib/salud/catalog-utils";
+import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
 import { normalizeFoodName } from "@/lib/salud/model";
 
 export default function FoodsScreen() {
@@ -13,12 +15,15 @@ export default function FoodsScreen() {
   const { state, t } = useSalud();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const filtered = useMemo(() => FOODS.filter((food) => {
+  const [myCountryOnly, setMyCountryOnly] = useState(false);
+  const homeCountry = normalizeCountryCode(state.profile.country);
+  const scopedFoods = useMemo(() => (myCountryOnly && homeCountry ? filterFoodsByCountry(FOODS, homeCountry) : FOODS), [myCountryOnly, homeCountry]);
+  const filtered = useMemo(() => scopedFoods.filter((food) => {
     const haystack = normalizeFoodName(`${food.title} ${food.titleEn} ${food.category} ${food.categoryEn} ${food.note} ${food.noteEn}`);
     const matchesQuery = haystack.includes(normalizeFoodName(query));
     const matchesFilter = filter === "all" || food.category === filter;
     return matchesQuery && matchesFilter;
-  }), [filter, query, state.language]);
+  }), [filter, query, state.language, scopedFoods]);
   const statusLabel = (status: string) => status === "reference" ? t("verified") : status === "estimated" ? t("statusEstimated") : t("statusUnavailable");
   return (
     <Page>
@@ -26,12 +31,14 @@ export default function FoodsScreen() {
       <PageTitle title={t("foodsTitle")} subtitle={t("foodsSubtitle")} eyebrow={t("demoBadge")} />
       <View style={styles.searchWrap}><Ionicons name="search-outline" size={18} color={C.muted} /><TextInput value={query} onChangeText={setQuery} placeholder={t("searchFood")} placeholderTextColor={C.muted} style={styles.searchInput} accessibilityLabel={t("searchFood")} /><Pressable onPress={() => setQuery("")}><Ionicons name="close-circle" size={17} color={C.muted} /></Pressable></View>
       <View style={styles.filters}><Chip title={state.language === "es" ? "Todos" : "All"} active={filter === "all"} onPress={() => setFilter("all")} />{[...new Set(FOODS.map((food) => food.category))].map((item) => { const food = FOODS.find((entry) => entry.category === item)!; const label = state.language === "es" ? food.category : food.categoryEn; return <Chip key={item} title={label} active={filter === item} onPress={() => setFilter(item)} />; })}</View>
+      {homeCountry ? <View style={styles.filters}><Chip title={state.language === "es" ? `Solo mi país (${homeCountry})` : `Only my country (${homeCountry})`} active={myCountryOnly} onPress={() => setMyCountryOnly((v) => !v)} /></View> : null}
       <SectionTitle title={t("exploreFoods")} action={<Text style={styles.count}>{filtered.length}</Text>} />
       {filtered.map((food) => (
         <Card key={food.id} style={styles.foodCard}>
           <View style={styles.foodHead}><View style={styles.foodEmoji}><Text style={styles.emoji}>{food.emoji}</Text></View><View style={styles.foodTitleWrap}><Text style={styles.foodTitle}>{state.language === "es" ? food.title : food.titleEn}</Text><Text style={styles.foodCategory}>{state.language === "es" ? food.category : food.categoryEn}</Text></View><View style={[styles.statusDot, food.status === "reference" ? styles.greenDot : food.status === "estimated" ? styles.yellowDot : styles.grayDot]} /></View>
           <View style={styles.statusPill}><Ionicons name={food.status === "reference" ? "checkmark-circle-outline" : food.status === "estimated" ? "time-outline" : "help-circle-outline"} size={14} color={food.status === "reference" ? C.green : food.status === "estimated" ? C.yellow : C.muted} /><Text style={[styles.statusText, { color: food.status === "reference" ? C.green : food.status === "estimated" ? C.yellow : C.muted }]}>{statusLabel(food.status)}</Text></View>
           <Text style={styles.foodNote}>{state.language === "es" ? food.note : food.noteEn}</Text>
+          {(() => { const prov = profileProvenance(getPrimaryProfile(getFoodNutrition(FOOD_NUTRITION, food.id))); return <Text style={styles.foodNote}>{prov.verifiable ? `${state.language === "es" ? "Fuente" : "Source"}: ${prov.sourceName}${prov.sourceId ? ` #${prov.sourceId}` : ""}${prov.accessedAt ? ` · ${prov.accessedAt}` : ""}` : state.language === "es" ? "Sin perfil nutricional verificado todavía (nutrientes N/D)." : "No verified nutrient profile yet (nutrients N/D)."}</Text>; })()}
           <View style={styles.actions}><Button title={t("viewDetail")} icon="document-text-outline" variant="secondary" style={styles.actionButton} onPress={() => router.push({ pathname: "/food-detail", params: { id: food.id } })} /><Button title={t("compare")} icon="git-compare-outline" variant="ghost" style={styles.actionButton} onPress={() => router.push({ pathname: "/comparison", params: { id: food.id } })} /><Button title={state.language === "es" ? "Dónde comprar" : "Where to buy"} icon="map-outline" variant="ghost" style={styles.actionButton} onPress={() => router.push({ pathname: "/locator", params: { food: state.language === "es" ? food.title : food.titleEn } })} /></View>
         </Card>
       ))}

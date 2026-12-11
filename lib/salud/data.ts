@@ -87,6 +87,8 @@ export interface FoodCard {
   noteEn: string;
   status: "reference" | "estimated" | "unavailable";
   emoji: string;
+  /** ISO country codes this entry was sourced for. Absent = generic food, applies everywhere. */
+  countries?: string[];
 }
 
 export type NutritionValueStatus = "verified" | "estimated" | "unavailable";
