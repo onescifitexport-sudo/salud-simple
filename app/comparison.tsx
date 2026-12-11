@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -14,13 +14,16 @@ type Slot = 0 | 1 | 2;
 
 export default function ComparisonScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string }>();
   const { state } = useSalud();
   const english = state.language === "en";
-  const [selected, setSelected] = useState<[string, string, string]>([
-    FOODS[0]?.id ?? "",
-    FOODS[1]?.id ?? "",
-    FOODS[2]?.id ?? "",
-  ]);
+  const [selected, setSelected] = useState<[string, string, string]>(() => {
+    // Entry from Foods/Detail lands the chosen food in slot A; the remaining
+    // slots fill with the next distinct catalog foods.
+    const requested = FOODS.find((item) => item.id === params.id);
+    const others = FOODS.filter((item) => item.id !== requested?.id).map((item) => item.id);
+    return [requested?.id ?? FOODS[0]?.id ?? "", others[0] ?? "", others[1] ?? ""];
+  });
   const foods = useMemo(
     () => selected.map((id) => FOODS.find((item) => item.id === id) ?? null),
     [selected],

@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, Button, C, Card, Chip, IconTile, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
 import { FOODS } from "@/lib/salud/data";
+import { normalizeFoodName } from "@/lib/salud/model";
 
 export default function FoodsScreen() {
   const router = useRouter();
@@ -13,7 +14,8 @@ export default function FoodsScreen() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const filtered = useMemo(() => FOODS.filter((food) => {
-    const matchesQuery = `${state.language === "es" ? food.title : food.titleEn} ${state.language === "es" ? food.category : food.categoryEn}`.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+    const haystack = normalizeFoodName(`${food.title} ${food.titleEn} ${food.category} ${food.categoryEn} ${food.note} ${food.noteEn}`);
+    const matchesQuery = haystack.includes(normalizeFoodName(query));
     const matchesFilter = filter === "all" || food.category === filter;
     return matchesQuery && matchesFilter;
   }), [filter, query, state.language]);
@@ -30,7 +32,7 @@ export default function FoodsScreen() {
           <View style={styles.foodHead}><View style={styles.foodEmoji}><Text style={styles.emoji}>{food.emoji}</Text></View><View style={styles.foodTitleWrap}><Text style={styles.foodTitle}>{state.language === "es" ? food.title : food.titleEn}</Text><Text style={styles.foodCategory}>{state.language === "es" ? food.category : food.categoryEn}</Text></View><View style={[styles.statusDot, food.status === "reference" ? styles.greenDot : food.status === "estimated" ? styles.yellowDot : styles.grayDot]} /></View>
           <View style={styles.statusPill}><Ionicons name={food.status === "reference" ? "checkmark-circle-outline" : food.status === "estimated" ? "time-outline" : "help-circle-outline"} size={14} color={food.status === "reference" ? C.green : food.status === "estimated" ? C.yellow : C.muted} /><Text style={[styles.statusText, { color: food.status === "reference" ? C.green : food.status === "estimated" ? C.yellow : C.muted }]}>{statusLabel(food.status)}</Text></View>
           <Text style={styles.foodNote}>{state.language === "es" ? food.note : food.noteEn}</Text>
-          <View style={styles.actions}><Button title={t("viewDetail")} icon="document-text-outline" variant="secondary" style={styles.actionButton} onPress={() => router.push({ pathname: "/food-detail", params: { id: food.id } })} /><Button title={t("compare")} icon="git-compare-outline" variant="ghost" style={styles.actionButton} onPress={() => router.push("/comparison")} /></View>
+          <View style={styles.actions}><Button title={t("viewDetail")} icon="document-text-outline" variant="secondary" style={styles.actionButton} onPress={() => router.push({ pathname: "/food-detail", params: { id: food.id } })} /><Button title={t("compare")} icon="git-compare-outline" variant="ghost" style={styles.actionButton} onPress={() => router.push({ pathname: "/comparison", params: { id: food.id } })} /></View>
         </Card>
       ))}
       {filtered.length === 0 ? <Card><Text style={styles.foodNote}>{state.language === "es" ? "No encontramos coincidencias." : "No matches found."}</Text></Card> : null}
