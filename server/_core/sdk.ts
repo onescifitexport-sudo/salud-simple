@@ -22,6 +22,8 @@ export type SessionPayload = {
   openId: string;
   appId: string;
   name: string;
+  /** User session version at issuance; logout bumps it to revoke all tokens. */
+  sv?: number;
 };
 
 const EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
@@ -140,11 +142,17 @@ class SDKServer {
     openId: string,
     options: { expiresInMs?: number; name?: string } = {},
   ): Promise<string> {
+    let sv = 0;
+    try {
+      const user = await db.getUserByOpenId(openId);
+      sv = user?.sessionVersion ?? 0;
+    } catch { sv = 0; }
     return this.signSession(
       {
         openId,
         appId: ENV.appId,
         name: options.name || "",
+        sv,
       },
       options,
     );
@@ -163,6 +171,7 @@ class SDKServer {
       openId: payload.openId,
       appId: payload.appId,
       name: payload.name,
+      ...(typeof payload.sv === "number" ? { sv: payload.sv } : {}),
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
       .setExpirationTime(expirationSeconds)
@@ -171,7 +180,7 @@ class SDKServer {
 
   async verifySession(
     cookieValue: string | undefined | null,
-  ): Promise<{ openId: string; appId: string; name: string } | null> {
+  ): Promise<{ openId: string; appId: string; name: string; sv?: number } | null> {
     if (!cookieValue) {
       console.warn("[Auth] Missing session cookie");
       return null;
@@ -193,6 +202,7 @@ class SDKServer {
         openId,
         appId,
         name,
+        sv: typeof payload.sv === "number" ? payload.sv : undefined,
       };
     } catch {
       console.warn("[Auth] Session verification failed");
@@ -272,6 +282,12 @@ class SDKServer {
       throw ForbiddenError("User not found");
     }
 
+    // Revocation: token issued before the latest logout (sessionVersion bump)
+    // no longer validates, on web cookie and mobile Bearer alike.
+    if ((session.sv ?? 0) !== (user.sessionVersion ?? 0)) {
+      throw ForbiddenError("Session revoked");
+    }
+
     await db.upsertUser({
       openId: user.openId,
       lastSignedIn: signedInAt,
@@ -301,6 +317,7 @@ function buildCronUser(userInfo: GetUserInfoWithJwtResponse): AuthenticatedUser 
     createdAt: now,
     updatedAt: now,
     lastSignedIn: now,
+    sessionVersion: 0,
     taskUid: userInfo.taskUid ?? undefined,
     isCron: true,
   } as AuthenticatedUser;

@@ -1,6 +1,7 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { auditLogs, InsertUser, users, userSyncStates } from "../drizzle/schema";
+import { evaluateSyncSave } from "../lib/salud/sync-utils";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -119,12 +120,12 @@ export async function saveUserSyncState(
   if (!db) return { status: "unavailable" };
 
   const current = await getUserSyncState(userId);
-  const currentVersion = current?.version ?? 0;
-  if (currentVersion !== baseVersion) {
-    return { status: "conflict", version: currentVersion };
+  const evaluated = evaluateSyncSave(current?.version ?? null, baseVersion);
+  if (evaluated.decision === "conflict") {
+    return { status: "conflict", version: evaluated.version };
   }
 
-  const nextVersion = currentVersion + 1;
+  const nextVersion = evaluated.version;
   if (current) {
     await db
       .update(userSyncStates)
@@ -136,12 +137,41 @@ export async function saveUserSyncState(
   return { status: "saved", version: nextVersion };
 }
 
+/**
+ * Revoke all outstanding sessions for a user: bump the session version so
+ * every token issued earlier (web cookie and mobile Bearer alike) fails
+ * validation on its next request. Best-effort like the audit log.
+ */
+export async function bumpUserSessionVersion(userId: number) {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    await db
+      .update(users)
+      .set({ sessionVersion: sql`sessionVersion + 1` })
+      .where(eq(users.id, userId));
+  } catch {
+    console.warn("[Database] Failed to bump session version");
+  }
+}
+
+/** Delete the user's server-side sync copy (privacy erasure). */
+export async function deleteUserSyncState(userId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  await db.delete(userSyncStates).where(eq(userSyncStates.userId, userId));
+  return true;
+}
+
 /** Best-effort audit write: never blocks or fails the audited action. */
 export async function appendAuditLog(userId: number | null, action: string, meta?: string) {
   try {
     const db = await getDb();
     if (!db) return;
     await db.insert(auditLogs).values({ userId, action, meta: meta ?? null });
+    // Retention: audit rows older than a year are pruned opportunistically.
+    const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+    await db.delete(auditLogs).where(lt(auditLogs.createdAt, cutoff));
   } catch {
     console.warn("[Database] Failed to append audit log");
   }

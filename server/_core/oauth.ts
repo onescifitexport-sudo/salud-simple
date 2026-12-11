@@ -1,6 +1,6 @@
-import { ONE_YEAR_MS } from "../../shared/const.js";
+import { SESSION_MS } from "../../shared/const.js";
 import type { Express, Request, Response } from "express";
-import { appendAuditLog, getUserByOpenId, upsertUser } from "../db";
+import { appendAuditLog, bumpUserSessionVersion, getUserByOpenId, upsertUser } from "../db";
 import {
   getSessionCookieName,
   getSessionCookieOptions,
@@ -81,13 +81,13 @@ export function registerOAuthRoutes(app: Express) {
       await appendAuditLog((syncedUser as { id?: number } | undefined)?.id ?? null, "auth.login", JSON.stringify({ method: syncedUser?.loginMethod ?? null }));
       const sessionToken = await sdk.createSessionToken(userInfo.openId!, {
         name: userInfo.name || "",
-        expiresInMs: ONE_YEAR_MS,
+        expiresInMs: SESSION_MS,
       });
 
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(getSessionCookieName(req), sessionToken, {
         ...cookieOptions,
-        maxAge: ONE_YEAR_MS,
+        maxAge: SESSION_MS,
       });
 
       // Redirect to the paired Expo web origin. The session cookie remains host-only on
@@ -120,13 +120,13 @@ export function registerOAuthRoutes(app: Express) {
 
       const sessionToken = await sdk.createSessionToken(userInfo.openId!, {
         name: userInfo.name || "",
-        expiresInMs: ONE_YEAR_MS,
+        expiresInMs: SESSION_MS,
       });
 
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(getSessionCookieName(req), sessionToken, {
         ...cookieOptions,
-        maxAge: ONE_YEAR_MS,
+        maxAge: SESSION_MS,
       });
 
       res.json({
@@ -142,6 +142,8 @@ export function registerOAuthRoutes(app: Express) {
   app.post("/api/auth/logout", async (req: Request, res: Response) => {
     try {
       const user = await sdk.authenticateRequest(req);
+      // Revoke every outstanding token (cookie + mobile Bearer) server-side.
+      if (user && user.id > 0) await bumpUserSessionVersion(user.id);
       await appendAuditLog(user?.id ?? null, "auth.logout");
     } catch {
       await appendAuditLog(null, "auth.logout");
@@ -185,7 +187,7 @@ export function registerOAuthRoutes(app: Express) {
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(getSessionCookieName(req), token, {
         ...cookieOptions,
-        maxAge: ONE_YEAR_MS,
+        maxAge: SESSION_MS,
       });
 
       res.json({ success: true, user: buildUserResponse(user) });

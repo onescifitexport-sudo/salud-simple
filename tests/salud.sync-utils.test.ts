@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_STATE, normalizeCountryCode, normalizeUnits } from "../lib/salud/model";
-import { buildSyncPayload, parseSyncPayload, SYNC_PAYLOAD_MAX_CHARS } from "../lib/salud/sync-utils";
+import { buildSyncPayload, evaluateSyncSave, parseSyncPayload, SYNC_PAYLOAD_MAX_CHARS } from "../lib/salud/sync-utils";
 
 describe("sync payload", () => {
   it("round-trips the household state without the transient undo buffer", () => {
@@ -54,5 +54,43 @@ describe("international preferences", () => {
     expect(normalizeUnits("imperial")).toBe("imperial");
     expect(normalizeUnits("weird")).toBe("metric");
     expect(DEFAULT_STATE.profile.syncEnabled).toBe(false);
+  });
+});
+
+describe("two-device sync conflict simulation", () => {
+  it("stale device cannot overwrite; must download first, then can save", () => {
+    // Server state starts empty; device A uploads first.
+    let serverVersion: number | null = null;
+    const a = evaluateSyncSave(serverVersion, 0);
+    expect(a).toEqual({ decision: "saved", version: 1 });
+    serverVersion = a.version;
+
+    // Device B, still at base 0 (never downloaded), tries to upload.
+    const bStale = evaluateSyncSave(serverVersion, 0);
+    expect(bStale).toEqual({ decision: "conflict", version: 1 });
+
+    // B downloads (adopts v1) and saves on top of it.
+    const b = evaluateSyncSave(serverVersion, 1);
+    expect(b).toEqual({ decision: "saved", version: 2 });
+    serverVersion = b.version;
+
+    // A is now stale at v1: its save must conflict, not overwrite B.
+    expect(evaluateSyncSave(serverVersion, 1)).toEqual({ decision: "conflict", version: 2 });
+    expect(evaluateSyncSave(null, 5)).toEqual({ decision: "conflict", version: 0 });
+  });
+
+  it("allergy guard survives a downloaded copy: member allergies remain intact", () => {
+    const state = {
+      ...DEFAULT_STATE,
+      profile: {
+        ...DEFAULT_STATE.profile,
+        members: [
+          ...DEFAULT_STATE.profile.members,
+          { id: "m9", name: "Nina", allergies: ["maní"], notes: "", isVegetarian: false, preferences: [] },
+        ],
+      },
+    };
+    const parsed = parseSyncPayload(buildSyncPayload(state));
+    expect(parsed?.profile.members.some((m) => m.allergies.includes("maní"))).toBe(true);
   });
 });

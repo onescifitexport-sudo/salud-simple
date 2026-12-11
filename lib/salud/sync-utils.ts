@@ -48,3 +48,18 @@ export function parseSyncPayload(raw: string | null | undefined): SaludState | n
     },
   };
 }
+
+/**
+ * Pure optimistic-concurrency decision for sync saves, shared by the server
+ * and tests: a save only proceeds when the caller's known base version still
+ * matches the server's current version; otherwise it is a conflict and the
+ * caller must download first instead of overwriting another device.
+ */
+export function evaluateSyncSave(
+  currentVersion: number | null,
+  baseVersion: number,
+): { decision: "saved"; version: number } | { decision: "conflict"; version: number } {
+  const current = currentVersion ?? 0;
+  if (current !== baseVersion) return { decision: "conflict", version: current };
+  return { decision: "saved", version: current + 1 };
+}

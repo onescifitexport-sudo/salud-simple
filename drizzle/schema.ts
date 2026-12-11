@@ -20,6 +20,9 @@ export const users = mysqlTable("users", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  // Bumped on logout: session tokens embed the version at issuance, so older
+  // tokens (web cookie and mobile Bearer alike) stop validating immediately.
+  sessionVersion: int("sessionVersion").default(0).notNull(),
 });
 
 export type User = typeof users.$inferSelect;

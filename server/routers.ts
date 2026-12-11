@@ -3,7 +3,7 @@ import {
   getSessionCookieOptions,
 } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { appendAuditLog, getUserSyncState, listAuditLogs, saveUserSyncState } from "./db";
+import { appendAuditLog, bumpUserSessionVersion, deleteUserSyncState, getUserSyncState, listAuditLogs, saveUserSyncState } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { searchUsdaProfiles } from "./_core/usda";
 import { searchPlaces } from "./_core/places";
@@ -27,12 +27,27 @@ function enforceSearchLimit(req: Parameters<typeof clientId>[0], namespace: stri
   }
 }
 
+const SYNC_LIMIT_PER_MINUTE = 60;
+
+/** Per-account limit for sync reads/writes: blunts sync loops and DB churn. */
+function enforceSyncLimit(userId: number) {
+  if (!allowRequest("sync", `user:${userId}`, SYNC_LIMIT_PER_MINUTE)) {
+    throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many sync operations; slow down a moment." });
+  }
+}
+
 export const appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
     me: publicProcedure.query((opts) => opts.ctx.user),
-    logout: publicProcedure.mutation(({ ctx }) => {
+    logout: publicProcedure.mutation(async ({ ctx }) => {
+      // Revoke every outstanding token (web cookie and mobile Bearer alike)
+      // and record the event. Local device data is untouched by design.
+      if (ctx.user && ctx.user.id > 0) {
+        await bumpUserSessionVersion(ctx.user.id);
+        await appendAuditLog(ctx.user.id, "auth.logout");
+      }
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(getSessionCookieName(ctx.req), {
         ...cookieOptions,
@@ -92,6 +107,7 @@ export const appRouter = router({
   // newer copy without the user pulling it first.
   sync: router({
     state: protectedProcedure.query(async ({ ctx }) => {
+      enforceSyncLimit(ctx.user.id);
       const row = await getUserSyncState(ctx.user.id);
       if (!row) {
         return { available: true, exists: false, version: 0, payload: null as string | null, updatedAt: null as string | null };
@@ -112,6 +128,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
+        enforceSyncLimit(ctx.user.id);
         const result = await saveUserSyncState(ctx.user.id, input.payload, input.baseVersion);
         if (result.status === "saved") {
           await appendAuditLog(ctx.user.id, "sync.save", JSON.stringify({ version: result.version }));
@@ -122,6 +139,22 @@ export const appRouter = router({
         }
         return { saved: false, conflict: false, version: input.baseVersion };
       }),
+    // Privacy: export the caller's own server copy as portable JSON.
+    exportData: protectedProcedure.query(async ({ ctx }) => {
+      enforceSyncLimit(ctx.user.id);
+      const row = await getUserSyncState(ctx.user.id);
+      if (!row) return { available: true, exists: false, version: 0, payload: null as string | null, updatedAt: null as string | null };
+      return { available: true, exists: true, version: row.version, payload: row.payload, updatedAt: row.updatedAt.toISOString() };
+    }),
+
+    // Privacy: erase the caller's server copy. Local data stays untouched;
+    // the audit row is anonymized (no user link) after erasure.
+    erase: protectedProcedure.mutation(async ({ ctx }) => {
+      enforceSyncLimit(ctx.user.id);
+      const erased = await deleteUserSyncState(ctx.user.id);
+      await appendAuditLog(null, "sync.erase", JSON.stringify({ erased }));
+      return { erased };
+    }),
   }),
 
   // Role-gated administration: currently the security audit trail. The

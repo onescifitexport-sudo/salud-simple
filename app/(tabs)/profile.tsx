@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { AI_CONSENT_KEYS } from "@/lib/salud/model";
 import type { AiConsentKey, FamilyMember } from "@/lib/salud/model";
 import { memberIsVegetarian } from "@/lib/salud/family-utils";
 import { buildSyncPayload, parseSyncPayload } from "@/lib/salud/sync-utils";
+import * as Auth from "@/lib/_core/auth";
 import { trpc } from "@/lib/trpc";
 import type { ServiceState } from "@/server/_core/diagnostics";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
@@ -44,6 +45,8 @@ export default function ProfileScreen() {
   const me = trpc.auth.me.useQuery(undefined, { retry: false, staleTime: 30_000 });
   const syncSave = trpc.sync.save.useMutation();
   const logout = trpc.auth.logout.useMutation();
+  const syncErase = trpc.sync.erase.useMutation();
+  const [confirmErase, setConfirmErase] = useState(false);
   const [knownSyncVersion, setKnownSyncVersion] = useState<number | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const es = state.language === "es";
@@ -109,6 +112,33 @@ export default function ProfileScreen() {
     replaceState(parsed);
     await rememberSyncVersion(server.version);
     setSyncNotice(es ? "Copia del servidor aplicada (v" + server.version + ")." : "Server copy applied (v" + server.version + ").");
+  };
+
+  const exportServerCopy = async () => {
+    setSyncNotice(null);
+    const data = await utils.sync.exportData.fetch();
+    if (!data.exists || !data.payload) {
+      setSyncNotice(es ? "Todavía no hay copia en el servidor para exportar. Tus datos locales siguen en este dispositivo." : "There is no server copy to export yet. Your local data stays on this device.");
+      return;
+    }
+    await Share.share({ title: es ? "Mis datos de Salud Simple" : "My Salud Simple data", message: data.payload });
+  };
+
+  const eraseServerCopy = async () => {
+    if (!confirmErase) {
+      setConfirmErase(true);
+      setSyncNotice(es ? "Esto borra solo la copia del servidor. Pulsa otra vez para confirmar." : "This erases only the server copy. Tap again to confirm.");
+      return;
+    }
+    setConfirmErase(false);
+    const result = await syncErase.mutateAsync();
+    if (result.erased) {
+      setKnownSyncVersion(null);
+      await AsyncStorage.removeItem(SYNC_META_KEY);
+      setSyncNotice(es ? "Copia del servidor borrada. Tus datos locales están intactos." : "Server copy erased. Your local data is intact.");
+    } else {
+      setSyncNotice(es ? "El borrado no está disponible en este servidor (sin base de datos)." : "Erasure is unavailable on this server (no database).");
+    }
   };
   const services = trpc.services.status.useQuery(undefined, { retry: false, staleTime: 30_000 });
   const [allergyText, setAllergyText] = useState("");
@@ -192,8 +222,10 @@ export default function ProfileScreen() {
             <Chip title={es ? "Sincronización activada" : "Sync enabled"} icon="cloud-upload-outline" active={state.profile.syncEnabled} onPress={() => updateProfile({ syncEnabled: !state.profile.syncEnabled })} style={styles.preferenceChip} />
             <Button title={es ? "Subir copia a mi cuenta" : "Upload copy to my account"} icon="cloud-upload-outline" variant="secondary" disabled={!state.profile.syncEnabled || syncSave.isPending} onPress={() => void pushSync()} />
             <Button title={es ? "Descargar copia del servidor" : "Download server copy"} icon="cloud-download-outline" variant="secondary" disabled={!state.profile.syncEnabled} onPress={() => void pullSync()} />
+            <Button title={es ? "Exportar mi copia del servidor" : "Export my server copy"} icon="share-outline" variant="ghost" onPress={() => void exportServerCopy()} />
+            <Button title={confirmErase ? (es ? "Confirmar borrado de la copia del servidor" : "Confirm erasing the server copy") : (es ? "Borrar mi copia del servidor" : "Erase my server copy")} icon="trash-outline" variant="ghost" onPress={() => void eraseServerCopy()} />
             {knownSyncVersion !== null ? <Text style={styles.helper}>{es ? "Última versión sincronizada conocida: v" : "Last known synced version: v"}{knownSyncVersion}</Text> : null}
-            <Button title={es ? "Cerrar sesión (tus datos locales permanecen)" : "Sign out (local data stays)"} icon="log-out-outline" variant="ghost" onPress={async () => { await logout.mutateAsync(); await me.refetch(); }} />
+            <Button title={es ? "Cerrar sesión (tus datos locales permanecen)" : "Sign out (local data stays)"} icon="log-out-outline" variant="ghost" onPress={async () => { await logout.mutateAsync(); await Auth.removeSessionToken(); await Auth.clearUserInfo(); await me.refetch(); }} />
             {me.data.role === "admin" ? <Button title={es ? "Panel de administración" : "Administration panel"} icon="shield-checkmark-outline" variant="secondary" onPress={() => router.push("/admin")} /> : null}
           </>
         ) : (
