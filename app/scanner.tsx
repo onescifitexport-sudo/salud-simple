@@ -24,7 +24,7 @@ export default function ScannerScreen() {
   const analyzeLabel = trpc.ai.analyzeLabel.useMutation();
   const [labelBusy, setLabelBusy] = useState(false);
   const [labelResult, setLabelResult] = useState<{ verdict: string; summary: string; declaredAllergens: string[] } | null>(null);
-  const requestLabelAnalysis = async (text: string) => {
+  const requestLabelAnalysis = async (input: { text?: string; imageBase64?: string }) => {
     if (!labelConsent || labelBusy) return;
     setLabelBusy(true);
     try {
@@ -34,7 +34,9 @@ export default function ScannerScreen() {
         // Allergy protection always covers every member, regardless of the
         // family-context toggle.
         members: state.profile.members.map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m) })),
-        text,
+        text: input.text,
+        imageBase64: input.imageBase64,
+        imageMimeType: input.imageBase64 ? "image/jpeg" : undefined,
       });
       setLabelResult(result.available && result.analysis
         ? { verdict: result.verdict, summary: result.analysis.summary, declaredAllergens: result.analysis.declaredAllergens }
@@ -56,6 +58,22 @@ export default function ScannerScreen() {
   const [added, setAdded] = useState(false);
   const [blockedMessage, setBlockedMessage] = useState("");
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+  const cameraRef = useRef<CameraView | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  // Label photo -> Gemini vision. The photo goes only to our server, only
+  // with the labelReading consent; the verdict is still computed server-side.
+  const analyzeLabelPhoto = async () => {
+    if (!labelConsent || photoBusy || !cameraRef.current) return;
+    setPhotoBusy(true);
+    try {
+      const shot = await cameraRef.current.takePictureAsync({ base64: true, quality: 0.5 });
+      if (shot?.base64) await requestLabelAnalysis({ imageBase64: shot.base64 });
+    } catch {
+      setLabelResult({ verdict: "unknown", summary: "", declaredAllergens: [] });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const lookup = async (rawCode: string) => {
     const code = rawCode.replace(/\D/g, "");
@@ -119,9 +137,10 @@ export default function ScannerScreen() {
 
       {scanning && permission?.granted ? (
         <View style={styles.cameraBox}>
-          <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128"] }} onBarcodeScanned={onBarcodeScanned} />
+          <CameraView ref={cameraRef} style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128"] }} onBarcodeScanned={onBarcodeScanned} />
           <Text style={styles.cameraHint}>{es ? "Apunta al código de barras del producto" : "Point at the product barcode"}</Text>
           <Button title={es ? "Detener escáner" : "Stop scanner"} icon="stop-outline" variant="secondary" onPress={() => setScanning(false)} />
+          {labelConsent ? <Button title={photoBusy ? (es ? "Analizando foto…" : "Analyzing photo…") : (es ? "Foto de la etiqueta (IA)" : "Label photo (AI)")} icon="camera-outline" variant="secondary" onPress={() => void analyzeLabelPhoto()} /> : null}
         </View>
       ) : (
         <View style={styles.scanFrame}>
@@ -173,7 +192,7 @@ export default function ScannerScreen() {
           {safety?.verdict === "compatible" ? <Notice body={es ? "Sin coincidencias con las alergias registradas y con información completa. Aun así, verifica la etiqueta." : "No matches with registered allergies and complete information. Still, verify the label."} tone="green" icon="shield-checkmark-outline" /> : null}
           {labelConsent && product.ingredientsText ? (
             <>
-              <Button title={es ? (labelBusy ? "Analizando…" : "Analizar ingredientes con IA") : (labelBusy ? "Analyzing…" : "Analyze ingredients with AI")} icon="sparkles-outline" variant="secondary" onPress={() => void requestLabelAnalysis(product.ingredientsText ?? "")} />
+              <Button title={es ? (labelBusy ? "Analizando…" : "Analizar ingredientes con IA") : (labelBusy ? "Analyzing…" : "Analyze ingredients with AI")} icon="sparkles-outline" variant="secondary" onPress={() => void requestLabelAnalysis({ text: product.ingredientsText ?? "" })} />
               {labelResult?.verdict === "blocked" ? <Notice body={es ? `La IA detectó alérgenos declarados incompatibles: ${labelResult.declaredAllergens.join(", ")}. No lo consumas sin verificar la etiqueta.` : `AI found declared allergens that conflict: ${labelResult.declaredAllergens.join(", ")}. Do not eat it without checking the label.`} tone="red" icon="warning-outline" /> : null}
               {labelResult?.verdict === "noDeclaredMatch" ? <Notice body={es ? "La IA no encontró alérgenos declarados en el texto. Esto NO garantiza seguridad: verifica siempre la etiqueta física." : "AI found no declared allergens in the text. This does NOT guarantee safety: always check the physical label."} tone="yellow" icon="information-circle-outline" /> : null}
               {labelResult?.verdict === "unknown" ? <Notice body={es ? "El análisis de IA no está disponible o la información es insuficiente. No se afirma compatibilidad." : "AI analysis is unavailable or information is insufficient. Compatibility is not claimed."} tone="yellow" icon="help-circle-outline" /> : null}
