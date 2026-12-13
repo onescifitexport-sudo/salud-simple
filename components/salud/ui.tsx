@@ -20,6 +20,12 @@ export const C = {
   muted: "#9CA3B5",
   outline: "rgba(180, 195, 220, 0.16)",
   outline2: "rgba(180, 195, 220, 0.25)",
+  // Liquid-glass translation (RN has no native glass effect): translucent fill
+  // layered over obsidian + a brighter specular top edge that "catches light".
+  glass: "rgba(23, 27, 36, 0.72)",
+  glassStrong: "rgba(30, 35, 46, 0.82)",
+  specular: "rgba(255, 255, 255, 0.16)",
+  specularSoft: "rgba(255, 255, 255, 0.09)",
 };
 
 export function Page({ children, scroll = true, contentStyle, style }: React.PropsWithChildren<{ scroll?: boolean; contentStyle?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }>) {
@@ -101,7 +107,7 @@ export function Button({ title, onPress, icon, variant = "primary", disabled, st
 
 export function Chip({ title, active = false, onPress, icon, style }: { title: string; active?: boolean; onPress?: () => void; icon?: keyof typeof Ionicons.glyphMap; style?: StyleProp<ViewStyle> }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }} style={[styles.chip, active && styles.chipActive, style]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }} style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed, style]}>
       {icon ? <Ionicons name={icon} size={15} color={active ? C.green : C.muted} /> : null}
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{title}</Text>
     </Pressable>
@@ -138,8 +144,8 @@ const styles = StyleSheet.create({
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   brandMark: { width: 34, height: 34, borderRadius: 12, backgroundColor: "rgba(48,209,88,0.10)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(48,209,88,0.24)" },
   brandName: { fontSize: 15, color: C.text, fontWeight: "700", letterSpacing: -0.2 },
-  headerBack: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.surface2, marginRight: 2, borderWidth: 1, borderColor: C.outline },
-  languageSwitch: { flexDirection: "row", backgroundColor: C.surface2, borderRadius: 99, padding: 3, borderWidth: 1, borderColor: C.outline },
+  headerBack: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.glass, marginRight: 2, borderWidth: 1, borderColor: C.outline, borderTopColor: C.specular },
+  languageSwitch: { flexDirection: "row", backgroundColor: C.glass, borderRadius: 99, padding: 3, borderWidth: 1, borderColor: C.outline, borderTopColor: C.specularSoft },
   languageOption: { borderRadius: 99, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 10, paddingVertical: 6 },
   languageSelected: { backgroundColor: "rgba(255,255,255,0.12)" },
   languageText: { color: C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5 },
@@ -151,10 +157,10 @@ const styles = StyleSheet.create({
   pageSubtitle: { color: C.muted, fontSize: 14, lineHeight: 21 },
   sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   sectionTitle: { color: C.text, fontSize: 17, lineHeight: 23, fontWeight: "600", letterSpacing: -0.2 },
-  card: { backgroundColor: C.surface, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: C.outline, gap: 12, shadowColor: "#000000", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.28, shadowRadius: 18, elevation: 5 },
+  card: { backgroundColor: C.surface, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: C.outline, borderTopColor: C.specular, gap: 12, shadowColor: "#000000", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.28, shadowRadius: 18, elevation: 5 },
   primaryButton: { backgroundColor: C.green, borderColor: C.green },
-  secondaryButton: { backgroundColor: C.surface3, borderColor: C.outline2 },
-  ghostButton: { backgroundColor: "rgba(255,255,255,0.025)", borderColor: C.outline },
+  secondaryButton: { backgroundColor: C.glassStrong, borderColor: C.outline2, borderTopColor: C.specular },
+  ghostButton: { backgroundColor: "rgba(255,255,255,0.025)", borderColor: C.outline, borderTopColor: C.specularSoft },
   dangerButton: { backgroundColor: "rgba(255,69,58,0.10)", borderColor: "rgba(255,69,58,0.28)" },
   button: { minHeight: 48, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 15, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   buttonText: { fontSize: 14, lineHeight: 19, fontWeight: "700", textAlign: "center" },
@@ -167,6 +173,7 @@ const styles = StyleSheet.create({
   noticeBody: { color: C.muted, fontSize: 12, lineHeight: 18, flexShrink: 1 },
   progressTrack: { height: 7, backgroundColor: C.surface3, borderRadius: 99, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 99 },
-  pressed: { opacity: 0.78 },
+  // Interactive glass feedback: slight shrink + brighten settle, not just fade.
+  pressed: { opacity: 0.88, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.45 },
 });
