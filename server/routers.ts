@@ -200,6 +200,8 @@ export const appRouter = router({
             prompt: [
               `Language: ${input.language}. Household: ${JSON.stringify(input.members)}.`,
               "Allergies and vegetarian restrictions are hard constraints: never suggest a meal containing them.",
+              "USDA-verified figures have priority over anything you generate: never state nutrient numbers, never substitute a verified value with an estimate.",
+              "For substitutions, propose only foods that exist in this catalog and pass the same allergy/vegetarian/restriction constraints; if none qualifies, say so instead of inventing one.",
               "Choose only meal ids from this catalog:",
               JSON.stringify(input.catalog),
               'Reply with JSON: {"suggestions": [{"mealId": string, "reason": string}]}',

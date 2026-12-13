@@ -11,7 +11,7 @@ import { trpc } from "@/lib/trpc";
 import { FOOD_NUTRITION, FOODS, MEALS, SAMPLE_ESTIMATES } from "@/lib/salud/data";
 import { getPrimaryProfile } from "@/lib/salud/nutrition";
 import { filterFoodsByCountry } from "@/lib/salud/catalog-utils";
-import { buildMemberDayPlan, findSubstitutions, shoppingFromPlans, type MemberDayPlan, type MealPlanRejection } from "@/lib/salud/menu-plan-utils";
+import { buildMemberDayPlan, buildWeekPlan, findSubstitutions, findVerifiedSubstitutions, shoppingFromPlans, type MemberDayPlan, type MealPlanRejection } from "@/lib/salud/menu-plan-utils";
 import { todayKey } from "@/lib/salud/model";
 import { displayFoodName } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
@@ -70,6 +70,20 @@ export default function MenusScreen() {
       return food ? getPrimaryProfile(FOOD_NUTRITION[food.id] ?? null) : null;
     },
     applyPreferences: state.profile.useFamilyContext,
+    country: state.profile.country,
+  };
+  const weekPlan = activeMember ? buildWeekPlan(activeMember, planInput) : null;
+  const addWeekToList = () => {
+    const plans = planMembers.flatMap((m) => buildWeekPlan(m, planInput).dayPlans);
+    const { toBuy, coveredByPantry } = shoppingFromPlans(plans, state.pantry ?? [], todayKey());
+    const result = addToList(toBuy.map((item) => ({ name: item.name, category: item.category, quantity: item.quantity, source: "menu" as const })));
+    setNoticeTone(result.blocked.length > 0 ? "red" : "green");
+    setNotice(
+      result.blocked.length > 0
+        ? (es ? "No se agregaron por alergia: " : "Not added due to allergy: ") + result.blocked.map((entry) => `${displayFoodName(state.language, entry.item.name)} (${describeAllergyConflicts(entry.conflicts)})`).join(" · ")
+        : `${es ? "Compras semanales del hogar agregadas" : "Household weekly shopping added"} (${result.added})` +
+          (coveredByPantry.length ? ` · ${es ? "ya en despensa" : "already in pantry"}: ${coveredByPantry.join(", ")}` : ""),
+    );
   };
   const householdPlans: MemberDayPlan[] = planMembers.map((m) => buildMemberDayPlan(m, planInput));
   const selectedPlan = householdPlans.find((p) => p.memberId === activeMember?.id) ?? householdPlans[0];
@@ -112,13 +126,33 @@ export default function MenusScreen() {
                   : es ? `Nutrición N/D: sin perfil verificable para ${meal.unmatchedIngredients.join(", ")}.` : `Nutrition N/D: no verifiable profile for ${meal.unmatchedIngredients.join(", ")}.`}
                 {meal.nutrients && meal.unmatchedIngredients.length ? ` · ${es ? "sin perfil" : "no profile"}: ${meal.unmatchedIngredients.join(", ")}` : ""}
               </Text>
-            ) : (
+            ) : null}
+            {meal.suitable && meal.unmatchedIngredients.length ? (
+              <Text style={styles.ingredientsText}>
+                {meal.unmatchedIngredients.slice(0, 2).flatMap((name) =>
+                  findVerifiedSubstitutions(name, FOODS, { member: activeMember, country: state.profile.country, applyPreferences: state.profile.useFamilyContext, getProfileForFood: planInput.getProfileForFood }).slice(0, 2).map((sub) => `${es ? "Sustitución segura" : "Safe substitution"}: ${name} → ${es ? sub.food.title : sub.food.titleEn} (${sub.basis === "verified-nutrients" ? `${es ? "similitud verificable" : "verified similarity"} ${sub.similarity}` : es ? "misma categoría del catálogo" : "same catalog category"})`),
+                ).join(" · ") || (es ? "Sin sustituto seguro en el catálogo para este integrante." : "No safe catalog substitute for this member.")}
+              </Text>
+            ) : null}
+            {!meal.suitable ? (
               <Text style={styles.vegNote}>{meal.rejections.map((r: MealPlanRejection) => r.type === "allergy" ? `${es ? "Alergia" : "Allergy"}: ${describeAllergyConflicts(r.conflicts)}` : r.type === "vegetarian" ? (es ? "Preferencia vegetariana" : "Vegetarian preference") : `${es ? "Restricción" : "Restriction"}: ${r.restriction}`).join(" · ")}</Text>
-            )}
+            ) : null}
           </View>
         ))}
         <Button title={es ? "Generar compras del hogar (descuenta despensa)" : "Generate household shopping (deducts pantry)"} icon="cart-outline" variant="secondary" onPress={addHouseholdToList} />
         <Pressable style={styles.viewList} onPress={() => router.push({ pathname: "/locator", params: { food: es ? "compras del plan" : "plan shopping" } })}><Text style={styles.viewListText}>{es ? "Establecimientos cercanos (Google Places)" : "Nearby stores (Google Places)"}</Text><Ionicons name="arrow-forward" size={16} color={C.green} /></Pressable>
+      </Card>
+      <SectionTitle title={es ? "Plan semanal (7 días)" : "Weekly plan (7 days)"} />
+      <Card style={styles.scaleCard}>
+        <Text style={styles.mealDescription}>{es ? "Rota las comidas adecuadas de cada tipo por día. Los ingredientes repetidos se reutilizan en compras; la despensa se descuenta y la nutrición sin fuente verificada queda N/D." : "Rotates suitable meals of each type by day. Repeated ingredients are reused in shopping; pantry is deducted and nutrition without a verifiable source stays N/D."}</Text>
+        {weekPlan?.days.map((day) => (
+          <View key={day.dayIndex} style={styles.ingredientsBlock}>
+            <Text style={styles.ingredientsTitle}>{es ? `Día ${day.dayIndex + 1}` : `Day ${day.dayIndex + 1}`}</Text>
+            <Text style={styles.ingredientsText}>{day.selected.map((planned) => es ? planned.meal.title : planned.meal.titleEn).join(" · ") || "—"}</Text>
+          </View>
+        ))}
+        {weekPlan && weekPlan.reusedIngredients.length ? <Text style={styles.ingredientsText}>{es ? `Ingredientes reutilizados 3+ días: ${weekPlan.reusedIngredients.join(", ")}` : `Ingredients reused 3+ days: ${weekPlan.reusedIngredients.join(", ")}`}</Text> : null}
+        <Button title={es ? "Generar compras semanales (descuenta despensa)" : "Generate weekly shopping (deducts pantry)"} icon="cart-outline" variant="secondary" onPress={addWeekToList} />
       </Card>
       {menuConsent ? (
         <Card style={styles.scaleCard}>

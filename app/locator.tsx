@@ -33,7 +33,8 @@ export default function LocatorScreen() {
   const params = useLocalSearchParams<{ food?: string }>();
 
   const [food, setFood] = useState(params.food ?? "");
-  const [area, setArea] = useState("");
+  // Fase 19: default area from the profile the user already entered (city/country text only — never stored coordinates). Editable in the field below.
+  const [area, setArea] = useState(() => [state.profile.city, state.profile.country].filter(Boolean).join(", "));
   const [category, setCategory] = useState<PlaceCategoryKey>("supermarket");
   const [userCoords, setUserCoords] = useState<PlaceCoordinates | null>(null);
   const [locationNote, setLocationNote] = useState<string | null>(null);

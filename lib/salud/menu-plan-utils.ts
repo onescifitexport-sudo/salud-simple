@@ -253,3 +253,120 @@ export function findSubstitutions(ingredientName: string, foods: readonly FoodCa
   const category = matched?.category;
   return foods.filter((f) => f.id !== matched?.id && (category ? f.category === category : false));
 }
+
+/**
+ * Verified-equivalence substitutions (fase 19). A candidate is only ever
+ * offered when it passes the same safety order as a meal: central allergy
+ * guard first, then vegetarian preference, then cultural restrictions,
+ * and only within the selected country's catalog. Incompatible foods are
+ * never substituted automatically — they are simply absent.
+ *
+ * Ranking is by verifiable nutrient similarity when BOTH foods carry a
+ * usable profile on the same basis: energy and protein closeness give a
+ * 0..1 score. Without comparable profiles the candidate is offered as a
+ * same-category catalog option with score null (never a fake score).
+ */
+export interface VerifiedSubstitution {
+  food: FoodCard;
+  /** 0..1 verifiable similarity, or null when profiles are not comparable. */
+  similarity: number | null;
+  basis: "verified-nutrients" | "same-category";
+}
+
+export interface SubstitutionOptions {
+  member?: FamilyMember;
+  country?: string;
+  applyPreferences?: boolean;
+  getProfileForFood?: GetProfileForFood;
+}
+
+function nutrientSimilarity(a: NutrientProfile | null, b: NutrientProfile | null): number | null {
+  if (!a || !b || a.basis !== b.basis) return null;
+  if (a.energyKcal == null || b.energyKcal == null || a.proteinG == null || b.proteinG == null) return null;
+  const closeness = (x: number, y: number) => (x === 0 && y === 0 ? 1 : 1 - Math.min(1, Math.abs(x - y) / Math.max(x, y)));
+  return Math.round(((closeness(a.energyKcal, b.energyKcal) + closeness(a.proteinG, b.proteinG)) / 2) * 100) / 100;
+}
+
+export function findVerifiedSubstitutions(
+  ingredientName: string,
+  foods: readonly FoodCard[],
+  options: SubstitutionOptions = {},
+): VerifiedSubstitution[] {
+  const scoped = filterFoodsByCountry([...foods], options.country ?? "");
+  const matched = scoped.find(
+    (f) => normalizeFoodName(f.title) === normalizeFoodName(ingredientName) || normalizeFoodName(f.titleEn) === normalizeFoodName(ingredientName) || normalizeFoodName(f.id) === normalizeFoodName(ingredientName),
+  );
+  if (!matched) return [];
+  const member = options.member;
+  const vegetarian = options.applyPreferences === true && member ? memberIsVegetarian(member) : false;
+  const sourceProfile = options.getProfileForFood?.(matched.id) ?? null;
+
+  const out: VerifiedSubstitution[] = [];
+  for (const candidate of scoped) {
+    if (candidate.id === matched.id || candidate.category !== matched.category) continue;
+    const candidateName = candidate.title;
+    // Safety order: allergy guard always; preferences only when enabled.
+    if (member && findAllergyConflicts(candidateName, [member]).length > 0) continue;
+    if (vegetarian && mealHasMeat([candidateName])) continue;
+    if (options.applyPreferences === true && member && restrictionConflicts(member, [candidateName]).length > 0) continue;
+    const similarity = nutrientSimilarity(sourceProfile, options.getProfileForFood?.(candidate.id) ?? null);
+    out.push({ food: candidate, similarity, basis: similarity != null ? "verified-nutrients" : "same-category" });
+  }
+  out.sort((x, y) => (y.similarity ?? -1) - (x.similarity ?? -1));
+  return out;
+}
+
+/**
+ * Weekly plan (fase 19): rotates the suitable meals of each type across
+ * days so a 7-day plan varies when the catalog allows, and reports which
+ * ingredients repeat across days (smart reuse for shopping). The rotation
+ * is deterministic (no randomness): day d takes suitable[d % count].
+ * Rejected meals stay visible in the day-0 reference plan, never served.
+ */
+export interface WeekPlanDay {
+  dayIndex: number;
+  /** One selected suitable meal per meal type available that day. */
+  selected: PlannedMeal[];
+}
+
+export interface WeekPlan {
+  memberId: string;
+  memberName: string;
+  energyEstimateKcal: number | null;
+  days: WeekPlanDay[];
+  /** Ingredient names used on 3+ days — buying once covers several days. */
+  reusedIngredients: string[];
+  /** Day plans (selected meals only) ready for shoppingFromPlans. */
+  dayPlans: MemberDayPlan[];
+}
+
+export function buildWeekPlan(member: FamilyMember, options: BuildDayPlanOptions, days = 7): WeekPlan {
+  const reference = buildMemberDayPlan(member, options);
+  const byType = new Map<string, PlannedMeal[]>();
+  for (const planned of reference.meals) {
+    if (!planned.suitable) continue;
+    const group = byType.get(planned.mealType) ?? [];
+    group.push(planned);
+    byType.set(planned.mealType, group);
+  }
+  const weekDays: WeekPlanDay[] = [];
+  const dayPlans: MemberDayPlan[] = [];
+  const dayCountByIngredient = new Map<string, Set<number>>();
+  for (let d = 0; d < days; d += 1) {
+    const selected: PlannedMeal[] = [];
+    for (const group of byType.values()) {
+      selected.push(group[d % group.length]);
+    }
+    weekDays.push({ dayIndex: d, selected });
+    dayPlans.push({ memberId: member.id, memberName: member.name, meals: selected, energyEstimateKcal: reference.energyEstimateKcal });
+    for (const planned of selected) {
+      for (const ingredient of planned.scaledIngredients) {
+        const set = dayCountByIngredient.get(ingredient.name) ?? new Set<number>();
+        set.add(d);
+        dayCountByIngredient.set(ingredient.name, set);
+      }
+    }
+  }
+  const reusedIngredients = [...dayCountByIngredient.entries()].filter(([, set]) => set.size >= 3).map(([name]) => name);
+  return { memberId: member.id, memberName: member.name, energyEstimateKcal: reference.energyEstimateKcal, days: weekDays, reusedIngredients, dayPlans };
+}
