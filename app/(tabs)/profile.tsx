@@ -7,8 +7,17 @@ import { Linking, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } f
 
 import { useSalud } from "@/components/salud/provider";
 import { AI_CONSENT_KEYS } from "@/lib/salud/model";
-import type { AiConsentKey, FamilyMember } from "@/lib/salud/model";
+import type { AiConsentKey, FamilyMember, MemberSex, NutritionGoalKey } from "@/lib/salud/model";
 import { memberIsVegetarian } from "@/lib/salud/family-utils";
+import {
+  estimateRequirements,
+  normalizeRestrictions,
+  parseMeasureInput,
+  normalizeAgeYears,
+  normalizeHeightCm,
+  normalizeWeightKg,
+  type RequirementInputKey,
+} from "@/lib/salud/requirements-utils";
 import { buildSyncPayload, parseSyncPayload } from "@/lib/salud/sync-utils";
 import * as Auth from "@/lib/_core/auth";
 import { trpc } from "@/lib/trpc";
@@ -149,6 +158,54 @@ export default function ProfileScreen() {
   const member = state.profile.members.find((item) => item.id === selectedMemberId) ?? state.profile.members[0];
   const vegetarian = member ? memberIsVegetarian(member) : false;
 
+  // Fase 18: optional body profile per member. Text states commit on blur so
+  // half-typed values never reach the estimate; empty = unset (no guessing).
+  const [ageText, setAgeText] = useState("");
+  const [weightText, setWeightText] = useState("");
+  const [heightText, setHeightText] = useState("");
+  const [restrictionText, setRestrictionText] = useState("");
+  const [syncedMemberId, setSyncedMemberId] = useState<string | null>(null);
+  if (member && member.id !== syncedMemberId) {
+    setSyncedMemberId(member.id);
+    setAgeText(member.ageYears != null ? String(member.ageYears) : "");
+    setWeightText(member.weightKg != null ? String(member.weightKg) : "");
+    setHeightText(member.heightCm != null ? String(member.heightCm) : "");
+  }
+  const updateMember = (patch: Partial<FamilyMember>) => {
+    if (!member) return;
+    updateProfile({ members: state.profile.members.map((item) => (item.id === member.id ? { ...item, ...patch } : item)) });
+  };
+  const commitMeasure = (kind: "age" | "weight" | "height") => {
+    if (kind === "age") updateMember({ ageYears: parseMeasureInput(ageText, normalizeAgeYears) });
+    if (kind === "weight") updateMember({ weightKg: parseMeasureInput(weightText, normalizeWeightKg) });
+    if (kind === "height") updateMember({ heightCm: parseMeasureInput(heightText, normalizeHeightCm) });
+  };
+  const addRestriction = () => {
+    if (!member || !restrictionText.trim()) return;
+    updateMember({ restrictions: normalizeRestrictions([...(member.restrictions ?? []), restrictionText]) });
+    setRestrictionText("");
+  };
+  const requirements = member ? estimateRequirements(member) : null;
+  const GOAL_LABELS: Record<NutritionGoalKey, { es: string; en: string }> = {
+    maintain: { es: "Mantener", en: "Maintain" },
+    lose: { es: "Perder peso", en: "Lose weight" },
+    gain: { es: "Ganar", en: "Gain" },
+    muscle: { es: "Músculo", en: "Muscle" },
+    health: { es: "Salud general", en: "General health" },
+  };
+  const SEX_LABELS: Record<MemberSex, { es: string; en: string }> = {
+    female: { es: "Mujer", en: "Female" },
+    male: { es: "Hombre", en: "Male" },
+    other: { es: "Otro", en: "Other" },
+    preferNotToSay: { es: "Prefiero no decir", en: "Prefer not to say" },
+  };
+  const MISSING_LABELS: Record<RequirementInputKey, { es: string; en: string }> = {
+    ageYears: { es: "edad", en: "age" },
+    sex: { es: "sexo (femenino/masculino para la ecuación)", en: "sex (female/male for the equation)" },
+    weightKg: { es: "peso", en: "weight" },
+    heightCm: { es: "estatura", en: "height" },
+  };
+
   const togglePreference = () => {
     if (!member) return;
     updateProfile({ members: state.profile.members.map((item) => item.id === member.id ? { ...item, preferences: vegetarian ? item.preferences.filter((value) => !["vegetariana", "vegetarian"].includes(value.trim().toLowerCase())) : [...item.preferences, "Vegetariana"] } : item) });
@@ -199,6 +256,28 @@ export default function ProfileScreen() {
           <Text style={styles.memberName}>{member?.id === state.profile.members[0]?.id ? (state.profile.name || member.name) : (member?.name ?? state.profile.name)}</Text>
           {member?.allergies.length ? <View style={styles.chipWrap}>{member.allergies.map((allergy) => <Pressable key={allergy} onPress={() => removeAllergy(member.id, allergy)} style={styles.allergyChip} accessibilityRole="button" accessibilityLabel={`${allergy}, ${state.language === "es" ? "quitar" : "remove"}`}><Text style={styles.allergyText}>{allergy}</Text><Ionicons name="close" size={13} color={C.red} /></Pressable>)}</View> : <Text style={styles.noAllergy}>{state.language === "es" ? "No hay alergias registradas en esta demo." : "No allergies are recorded in this demo."}</Text>}
           <View style={styles.addAllergyRow}><TextInput value={allergyText} onChangeText={setAllergyText} onSubmitEditing={addCurrentAllergy} placeholder={t("allergyPlaceholder")} placeholderTextColor={C.muted} style={styles.allergyInput} accessibilityLabel={t("allergyPlaceholder")} /><Button title={t("addAllergy")} icon="add" variant="secondary" onPress={addCurrentAllergy} style={styles.smallAdd} /></View>
+          <Text style={styles.memberName}>{es ? "Perfil nutricional (opcional)" : "Nutrition profile (optional)"}</Text>
+          <Text style={styles.helper}>{es ? "Solo se usa para estimar requerimientos diarios. Nada se calcula sin tus datos, y el sexo solo se pide porque la ecuación publicada lo requiere." : "Only used to estimate daily requirements. Nothing is calculated without your data, and sex is asked only because the published equation requires it."}</Text>
+          <View style={styles.addAllergyRow}>
+            <TextInput value={ageText} onChangeText={setAgeText} onBlur={() => commitMeasure("age")} onSubmitEditing={() => commitMeasure("age")} keyboardType="number-pad" placeholder={es ? "Edad (años)" : "Age (years)"} placeholderTextColor={C.muted} style={styles.allergyInput} accessibilityLabel={es ? "Edad en años" : "Age in years"} />
+            <TextInput value={weightText} onChangeText={setWeightText} onBlur={() => commitMeasure("weight")} onSubmitEditing={() => commitMeasure("weight")} keyboardType="decimal-pad" placeholder={es ? "Peso (kg)" : "Weight (kg)"} placeholderTextColor={C.muted} style={styles.allergyInput} accessibilityLabel={es ? "Peso en kilogramos" : "Weight in kilograms"} />
+            <TextInput value={heightText} onChangeText={setHeightText} onBlur={() => commitMeasure("height")} onSubmitEditing={() => commitMeasure("height")} keyboardType="decimal-pad" placeholder={es ? "Estatura (cm)" : "Height (cm)"} placeholderTextColor={C.muted} style={styles.allergyInput} accessibilityLabel={es ? "Estatura en centímetros" : "Height in centimetres"} />
+          </View>
+          <View style={styles.chipWrap}>{(Object.keys(SEX_LABELS) as MemberSex[]).map((value) => <Chip key={value} title={SEX_LABELS[value][state.language]} active={member?.sex === value} onPress={() => updateMember({ sex: member?.sex === value ? null : value })} style={styles.preferenceChip} />)}</View>
+          <View style={styles.chipWrap}>{(Object.keys(GOAL_LABELS) as NutritionGoalKey[]).map((value) => <Chip key={value} title={GOAL_LABELS[value][state.language]} active={(member?.goal ?? "maintain") === value} onPress={() => updateMember({ goal: value })} style={styles.preferenceChip} />)}</View>
+          {!!member?.restrictions?.length && <View style={styles.chipWrap}>{member.restrictions.map((value) => <Pressable key={value} onPress={() => updateMember({ restrictions: (member.restrictions ?? []).filter((item) => item !== value) })} style={styles.allergyChip} accessibilityRole="button" accessibilityLabel={`${value}, ${es ? "quitar" : "remove"}`}><Text style={styles.allergyText}>{value}</Text><Ionicons name="close" size={13} color={C.red} /></Pressable>)}</View>}
+          <View style={styles.addAllergyRow}><TextInput value={restrictionText} onChangeText={setRestrictionText} onSubmitEditing={addRestriction} placeholder={es ? "Restricción cultural/alimentaria (ej. halal, vegano)" : "Cultural/dietary restriction (e.g. halal, vegan)"} placeholderTextColor={C.muted} style={styles.allergyInput} accessibilityLabel={es ? "Restricción alimentaria" : "Dietary restriction"} /><Button title={es ? "Añadir" : "Add"} icon="add" variant="secondary" onPress={addRestriction} style={styles.smallAdd} /></View>
+          {requirements?.estimate ? (
+            <Text style={styles.helper}>
+              {es ? "Estimación diaria (no verificada, no es diagnóstico médico): " : "Daily estimate (not verified, not a medical diagnosis): "}
+              {`${requirements.estimate.energyKcal} kcal (${es ? "rango" : "range"} ${requirements.estimate.energyRangeKcal.min}-${requirements.estimate.energyRangeKcal.max}) · ${requirements.estimate.proteinG} g ${es ? "proteínas" : "protein"} · ${requirements.estimate.carbohydratesG} g ${es ? "carbohidratos" : "carbs"} · ${requirements.estimate.fatG} g ${es ? "grasas" : "fat"} · ${requirements.estimate.fiberG} g ${es ? "fibra" : "fiber"}`}
+              {`\n${es ? "Referencias adultas prioritarias — hierro" : "Priority adult references — iron"}: ${requirements.estimate.micronutrients.ironMg} mg · ${es ? "calcio" : "calcium"} ${requirements.estimate.micronutrients.calciumMg} mg · ${es ? "vitamina D" : "vitamin D"} ${requirements.estimate.micronutrients.vitaminDMcg} mcg · ${es ? "vitamina C" : "vitamin C"} ${requirements.estimate.micronutrients.vitaminCMg} mg`}
+            </Text>
+          ) : requirements?.minor ? (
+            <Text style={styles.helper}>{es ? "Menor de edad: no se aplican las referencias de adultos; consulta valores pediátricos." : "Minor: adult references do not apply; check pediatric values."}</Text>
+          ) : requirements ? (
+            <Text style={styles.helper}>{es ? "Falta para estimar: " : "Missing to estimate: "}{requirements.missing.map((key) => MISSING_LABELS[key][state.language]).join(", ")}</Text>
+          ) : null}
         </Card>
         <SectionTitle title={t("preferences")} />
         <Chip title={t("vegetarian")} icon="leaf-outline" active={vegetarian} onPress={togglePreference} style={styles.preferenceChip} />

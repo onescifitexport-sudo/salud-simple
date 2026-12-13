@@ -36,7 +36,7 @@ export default function ShoppingScreen() {
       const result = await shoppingAi.mutateAsync({
         language: state.language,
         consentGranted: true,
-        members: contextualMembers(state.profile).map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m) })),
+        members: contextualMembers(state.profile).map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m), restrictions: m.restrictions ?? [] })),
         catalog: FOODS.map((f) => ({ id: f.id, nameEs: f.title, nameEn: f.titleEn })),
         currentListNames: state.list.map((i) => i.name),
       });

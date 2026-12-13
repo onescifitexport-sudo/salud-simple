@@ -57,6 +57,20 @@ describe("AI output validation", () => {
     expect(result.excludedNames).toEqual(["Pollo con arroz"]);
   });
 
+  it("drops meals violating cultural/dietary restrictions (fase 18)", () => {
+    const vegan: AiFamilyMember[] = [{ name: "Ana", allergies: [], isVegetarian: false, restrictions: ["vegan"] }];
+    const result = validateMenuSuggestions(
+      [
+        { mealId: "chicken-rice", reason: "rico" },
+        { mealId: "lentil-soup", reason: "rico" },
+      ],
+      meals,
+      vegan,
+    );
+    expect(result.suggestions.map((s) => s.mealId)).toEqual(["lentil-soup"]);
+    expect(result.excludedNames).toEqual(["Pollo con arroz"]);
+  });
+
   it("drops unknown meal ids and deduplicates", () => {
     const result = validateMenuSuggestions(
       [

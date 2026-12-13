@@ -1,4 +1,6 @@
 import { foodNameMatchesAllergy } from "./allergy-utils";
+import { restrictionConflicts } from "./menu-plan-utils";
+import type { FamilyMember } from "./model";
 import { mealHasMeat } from "./family-utils";
 import { normalizeFoodName } from "./model";
 
@@ -16,6 +18,8 @@ export interface AiFamilyMember {
   name: string;
   allergies: string[];
   isVegetarian: boolean;
+  /** Fase 18 cultural/dietary restrictions; enforced again in validation. */
+  restrictions?: string[];
 }
 
 export interface AiMealCandidate {
@@ -78,7 +82,8 @@ export function validateMenuSuggestions(
     const allergyHit = members.some((member) => memberAllergyHit(haystack, member) !== null);
     const vegetarianHit = members.some((m) => m.isVegetarian)
       && mealHasMeat(meal.ingredients.map((i) => i.name));
-    if (allergyHit || vegetarianHit) {
+    const restrictionHit = members.some((m) => restrictionConflicts({ restrictions: m.restrictions ?? [] } as FamilyMember, meal.ingredients.map((i) => i.name)).length > 0);
+    if (allergyHit || vegetarianHit || restrictionHit) {
       excludedNames.push(meal.title);
       continue;
     }
@@ -119,7 +124,8 @@ export function validateShoppingSuggestions(
     const allergyHit = members.some(
       (member) => memberAllergyHit(`${food.nameEs} ${food.nameEn}`, member) !== null,
     );
-    if (allergyHit) {
+    const restrictionHit = members.some((m) => restrictionConflicts({ restrictions: m.restrictions ?? [] } as FamilyMember, [food.nameEs, food.nameEn]).length > 0);
+    if (allergyHit || restrictionHit) {
       excludedNames.push(food.nameEs);
       continue;
     }

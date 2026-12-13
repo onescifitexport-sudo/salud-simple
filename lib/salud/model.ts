@@ -4,11 +4,29 @@ export type GroceryCategory = "produce" | "proteins" | "dairy" | "staples" | "ot
 export type RestQuality = "tired" | "good";
 export type HabitId = "walk" | "veggies" | "water" | "sleep";
 
+/** Sex used only for the published BMR equation, and only when the member
+ *  chooses to provide it. "other"/unset means no estimate is produced. */
+export type MemberSex = "female" | "male" | "other" | "preferNotToSay";
+/** Self-chosen nutrition objective. Adjusts the energy estimate transparently;
+ *  it is never a medical recommendation. */
+export type NutritionGoalKey = "maintain" | "lose" | "gain" | "muscle" | "health";
+
 export interface FamilyMember {
   id: string;
   name: string;
   allergies: string[];
   preferences: string[];
+  /** fase 18: optional body profile for requirement estimates. All optional
+   *  and null-tolerant so pre-existing saved states keep loading unchanged;
+   *  missing values mean "not calculated", never guessed. */
+  ageYears?: number | null;
+  sex?: MemberSex | null;
+  weightKg?: number | null;
+  heightCm?: number | null;
+  goal?: NutritionGoalKey | null;
+  /** Cultural/dietary restrictions as free keywords (e.g. "halal", "kosher",
+   *  "vegan", "sin cerdo"). Applied on top of allergies and vegetarian. */
+  restrictions?: string[];
 }
 
 export interface Profile {

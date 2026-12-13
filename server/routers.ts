@@ -59,6 +59,7 @@ const aiMemberInput = z.object({
   name: z.string().max(40),
   allergies: z.array(z.string().max(40)).max(12),
   isVegetarian: z.boolean(),
+  restrictions: z.array(z.string().max(40)).max(12).optional(),
 });
 
 /** Per-IP limit for AI generation endpoints (cost control). */

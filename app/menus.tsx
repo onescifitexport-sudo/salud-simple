@@ -4,11 +4,15 @@ import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
-import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle } from "@/components/salud/ui";
+import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
 import { describeAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { contextualMembers, hasAiConsent, isMeatName, mealHasMeat, memberIsVegetarian, vegetarianMembers } from "@/lib/salud/family-utils";
 import { trpc } from "@/lib/trpc";
-import { MEALS, SAMPLE_ESTIMATES } from "@/lib/salud/data";
+import { FOOD_NUTRITION, FOODS, MEALS, SAMPLE_ESTIMATES } from "@/lib/salud/data";
+import { getPrimaryProfile } from "@/lib/salud/nutrition";
+import { filterFoodsByCountry } from "@/lib/salud/catalog-utils";
+import { buildMemberDayPlan, findSubstitutions, shoppingFromPlans, type MemberDayPlan, type MealPlanRejection } from "@/lib/salud/menu-plan-utils";
+import { todayKey } from "@/lib/salud/model";
 import { displayFoodName } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
 
@@ -31,7 +35,7 @@ export default function MenusScreen() {
       const result = await suggestMenus.mutateAsync({
         language: state.language,
         consentGranted: true,
-        members: contextualMembers(state.profile).map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m) })),
+        members: contextualMembers(state.profile).map((m) => ({ name: m.name, allergies: m.allergies, isVegetarian: memberIsVegetarian(m), restrictions: m.restrictions ?? [] })),
         catalog: MEALS.map((m) => ({ id: m.id, title: m.title, titleEn: m.titleEn, ingredients: m.ingredients.map((i) => ({ name: i.name })) })),
       });
       setAiSuggestions(result.available ? result.suggestions : []);
@@ -50,6 +54,38 @@ export default function MenusScreen() {
   const orderedMeals = vegMembers.length > 0
     ? [...MEALS].sort((a, b) => Number(mealHasMeat(a.ingredients.map((i) => i.name))) - Number(mealHasMeat(b.ingredients.map((i) => i.name))))
     : MEALS;
+
+  // Fase 18: personalized day plan per member. Allergy guard always applies;
+  // preferences apply only with family context on. Nutrition stays N/D unless
+  // a matched catalog food has a profile usable at serving basis.
+  const es = state.language === "es";
+  const [selectedMemberId, setSelectedMemberId] = useState("");
+  const planMembers = contextualMembers(state.profile);
+  const activeMember = planMembers.find((m) => m.id === selectedMemberId) ?? planMembers[0];
+  const planInput = {
+    meals: MEALS,
+    foods: filterFoodsByCountry(FOODS, state.profile.country),
+    getProfileForFood: (name: string) => {
+      const food = FOODS.find((f) => f.id === name || f.title.toLowerCase() === name.toLowerCase() || f.titleEn.toLowerCase() === name.toLowerCase());
+      return food ? getPrimaryProfile(FOOD_NUTRITION[food.id] ?? null) : null;
+    },
+    applyPreferences: state.profile.useFamilyContext,
+  };
+  const householdPlans: MemberDayPlan[] = planMembers.map((m) => buildMemberDayPlan(m, planInput));
+  const selectedPlan = householdPlans.find((p) => p.memberId === activeMember?.id) ?? householdPlans[0];
+  const addHouseholdToList = () => {
+    const { toBuy, coveredByPantry } = shoppingFromPlans(householdPlans, state.pantry ?? [], todayKey());
+    const result = addToList(toBuy.map((item) => ({ name: item.name, category: item.category, quantity: item.quantity, source: "menu" as const })));
+    const subs = toBuy.slice(0, 2).flatMap((item) => findSubstitutions(item.name, planInput.foods.filter((f) => !toBuy.some((t) => t.name === f.title))).map((f) => `${item.name} → ${es ? f.title : f.titleEn}`));
+    setNoticeTone(result.blocked.length > 0 ? "red" : "green");
+    setNotice(
+      result.blocked.length > 0
+        ? (es ? "No se agregaron por alergia: " : "Not added due to allergy: ") + result.blocked.map((entry) => `${displayFoodName(state.language, entry.item.name)} (${describeAllergyConflicts(entry.conflicts)})`).join(" · ")
+        : `${es ? "Compras del hogar agregadas" : "Household shopping added"} (${result.added})` +
+          (coveredByPantry.length ? ` · ${es ? "ya en despensa" : "already in pantry"}: ${coveredByPantry.join(", ")}` : "") +
+          (subs.length ? ` · ${es ? "sustituciones del catálogo" : "catalog substitutions"}: ${subs.join("; ")}` : ""),
+    );
+  };
   return (
     <Page>
       <BrandHeader onBack={() => router.back()} />
@@ -57,6 +93,32 @@ export default function MenusScreen() {
       <Card style={styles.scaleCard}>
         <View style={styles.scaleIntro}><Ionicons name="people-outline" size={17} color={C.green} /><Text style={styles.scaleTitle}>{t("portions")}</Text></View>
         <View style={styles.scaleRow}>{([1, 2, 4] as const).map((value) => <Chip key={value} title={`${value}×${value > 1 ? ` ${t("people")}` : ""}`} active={state.scale === value} onPress={() => setScale(value)} />)}</View>
+      </Card>
+      <SectionTitle title={es ? "Plan del día por integrante" : "Daily plan per member"} />
+      <Card style={styles.scaleCard}>
+        {planMembers.length > 1 ? <View style={styles.scaleRow}>{planMembers.map((m) => <Chip key={m.id} title={m.name} active={selectedPlan?.memberId === m.id} onPress={() => setSelectedMemberId(m.id)} />)}</View> : null}
+        <Text style={styles.mealDescription}>
+          {selectedPlan?.energyEstimateKcal != null
+            ? es ? `Energía estimada (no verificada): ${selectedPlan.energyEstimateKcal} kcal/día · porciones ×${selectedPlan.meals[0]?.portionScale ?? 1}` : `Estimated energy (not verified): ${selectedPlan.energyEstimateKcal} kcal/day · portions ×${selectedPlan.meals[0]?.portionScale ?? 1}`
+            : es ? "Sin perfil corporal: porciones estándar (×1). Completa edad/peso/estatura en Perfil para estimar." : "No body profile: standard portions (×1). Fill age/weight/height in Profile to estimate."}
+        </Text>
+        {selectedPlan?.meals.map((meal) => (
+          <View key={meal.meal.id} style={styles.ingredientsBlock}>
+            <Text style={styles.ingredientsTitle}>{t(meal.mealType as CopyKey)} · {es ? meal.meal.title : meal.meal.titleEn}</Text>
+            {meal.suitable ? (
+              <Text style={styles.ingredientsText}>
+                {meal.nutrients
+                  ? `${meal.nutrients.energyKcal != null ? `${meal.nutrients.energyKcal} kcal` : "N/D"} · ${es ? "prot." : "protein"} ${meal.nutrients.proteinG ?? "N/D"} g · ${es ? "carb." : "carbs"} ${meal.nutrients.carbohydratesG ?? "N/D"} g · ${es ? "grasa" : "fat"} ${meal.nutrients.fatG ?? "N/D"} g · ${es ? "fibra" : "fiber"} ${meal.nutrients.fiberG ?? "N/D"} g`
+                  : es ? `Nutrición N/D: sin perfil verificable para ${meal.unmatchedIngredients.join(", ")}.` : `Nutrition N/D: no verifiable profile for ${meal.unmatchedIngredients.join(", ")}.`}
+                {meal.nutrients && meal.unmatchedIngredients.length ? ` · ${es ? "sin perfil" : "no profile"}: ${meal.unmatchedIngredients.join(", ")}` : ""}
+              </Text>
+            ) : (
+              <Text style={styles.vegNote}>{meal.rejections.map((r: MealPlanRejection) => r.type === "allergy" ? `${es ? "Alergia" : "Allergy"}: ${describeAllergyConflicts(r.conflicts)}` : r.type === "vegetarian" ? (es ? "Preferencia vegetariana" : "Vegetarian preference") : `${es ? "Restricción" : "Restriction"}: ${r.restriction}`).join(" · ")}</Text>
+            )}
+          </View>
+        ))}
+        <Button title={es ? "Generar compras del hogar (descuenta despensa)" : "Generate household shopping (deducts pantry)"} icon="cart-outline" variant="secondary" onPress={addHouseholdToList} />
+        <Pressable style={styles.viewList} onPress={() => router.push({ pathname: "/locator", params: { food: es ? "compras del plan" : "plan shopping" } })}><Text style={styles.viewListText}>{es ? "Establecimientos cercanos (Google Places)" : "Nearby stores (Google Places)"}</Text><Ionicons name="arrow-forward" size={16} color={C.green} /></Pressable>
       </Card>
       {menuConsent ? (
         <Card style={styles.scaleCard}>
