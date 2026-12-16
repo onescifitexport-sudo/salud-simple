@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
-import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
+import { Button, BrandHeader, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle, Touch } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { CATEGORY_ORDER, CATEGORY_TRANSLATION, formatHouseholdMoney, todayKey } from "@/lib/salud/model";
 import { expiringPantryItems } from "@/lib/salud/diary-utils";
@@ -213,7 +213,7 @@ export default function ShoppingScreen() {
 }
 
 const styles = StyleSheet.create({
-  budgetCard: { gap: 12, backgroundColor: "rgba(15, 25, 20, 0.78)", borderColor: "rgba(48, 209, 88, 0.24)", shadowColor: C.green, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
+  budgetCard: { gap: 12, backgroundColor: C.glassStrong, borderColor: C.greenBorder, shadowColor: C.green, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4 },
   budgetTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   metricLabel: { color: C.muted, fontSize: 11 },
   budgetValue: { color: C.text, fontSize: 23, fontWeight: "700", letterSpacing: -0.5, marginTop: 4 },
@@ -221,21 +221,21 @@ const styles = StyleSheet.create({
   rightMetric: { alignItems: "flex-end" },
   budgetBottom: { flexDirection: "row", justifyContent: "space-between" },
   smallStat: { color: C.muted, fontSize: 11 },
-  scaleCard: { padding: 12, backgroundColor: "rgba(22, 25, 34, 0.76)", borderColor: "rgba(190, 205, 230, 0.18)" },
+  scaleCard: { padding: 12, backgroundColor: C.glass, borderColor: C.outline },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   sectionSmall: { color: C.text, fontWeight: "600", fontSize: 12 },
   scaleRow: { flexDirection: "row", gap: 6 },
-  scaleChip: { minHeight: 32, paddingHorizontal: 10 },
+  scaleChip: { minHeight: Touch.min, paddingHorizontal: 10 },
   addWrap: { flexDirection: "row", gap: 8 },
-  input: { flex: 1, minHeight: 48, backgroundColor: "rgba(24, 28, 37, 0.76)", color: C.text, borderRadius: 15, paddingHorizontal: 14, borderWidth: 1, borderColor: C.outline, fontSize: 14 },
+  input: { flex: 1, minHeight: 48, backgroundColor: C.glass, color: C.text, borderRadius: 15, paddingHorizontal: 14, borderWidth: 1, borderColor: C.outline, fontSize: 14 },
   addButton: { width: 48, height: 48, borderRadius: 15, backgroundColor: C.green, alignItems: "center", justifyContent: "center" },
   categoryPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  categoryChip: { minHeight: 31, paddingHorizontal: 10 },
+  categoryChip: { minHeight: Touch.min, paddingHorizontal: 10 },
   listHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  itemCount: { color: C.green, backgroundColor: "#10251A", borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "700" },
+  itemCount: { color: C.green, backgroundColor: C.greenTint, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "700" },
   group: { gap: 8 },
   groupTitle: { color: C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5, paddingHorizontal: 2 },
-  groupCard: { gap: 0, paddingVertical: 2, backgroundColor: "rgba(18, 21, 29, 0.78)", borderColor: "rgba(190, 205, 230, 0.18)" },
+  groupCard: { gap: 0, paddingVertical: 2, backgroundColor: C.glassStrong, borderColor: C.outline },
   itemRow: { minHeight: 58, flexDirection: "row", alignItems: "center", gap: 11 },
   checkbox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, borderColor: C.outline2, alignItems: "center", justifyContent: "center" },
   checkboxChecked: { backgroundColor: C.green, borderColor: C.green },
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   itemAllergy: { color: C.red, fontSize: 10, fontWeight: "700" },
   itemVegetarian: { color: C.green, fontSize: 10, fontWeight: "700" },
   pantryRow: { gap: 8 },
-  locateRow: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingBottom: 8 },
+  locateRow: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingBottom: 8, minHeight: Touch.min },
   locateText: { color: C.green, fontSize: 12, fontWeight: "700" },
   itemPrice: { color: C.muted, fontSize: 12, fontWeight: "600" },
   itemDivider: { height: 1, backgroundColor: C.outline, marginLeft: 33 },

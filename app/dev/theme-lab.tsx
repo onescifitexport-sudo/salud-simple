@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-import { ScreenContainer } from "@/components/screen-container";
-import { ThemedView } from "@/components/themed-view";
+import { C, Card, Page, StateMessage, StatusPill } from "@/components/salud/ui";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SchemeColors, type ColorScheme } from "@/constants/theme";
 import { useColors } from "@/hooks/use-colors";
@@ -14,12 +13,12 @@ const paletteNames: PaletteName[] = Object.keys(SchemeColors.light) as PaletteNa
 
 function ColorSwatch({ name, value }: { name: PaletteName; value: string }) {
   return (
-    <View className="flex-row items-center justify-between rounded-xl border border-border px-3 py-2">
-      <View className="flex-row items-center gap-3">
-        <View className="h-6 w-6 rounded-full border border-border" style={{ backgroundColor: value }} />
-        <Text className="text-sm font-semibold text-foreground">{name}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 14, borderWidth: 1, borderColor: C.outline, backgroundColor: C.glass, paddingHorizontal: 12, paddingVertical: 9 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ height: 24, width: 24, borderRadius: 12, borderWidth: 1, borderColor: C.outline2, backgroundColor: value }} />
+        <Text style={{ fontSize: 13, fontWeight: "600", color: C.text }}>{name}</Text>
       </View>
-      <Text className="text-xs font-mono text-muted">{value}</Text>
+      <Text style={{ fontSize: 11, fontFamily: "monospace", color: C.muted }}>{value}</Text>
     </View>
   );
 }
@@ -55,9 +54,18 @@ export default function ThemeLabScreen() {
   }, []);
 
   return (
-    <ScreenContainer className="p-5">
-      <ScrollView className="flex-1">
-        <View className="gap-4 pb-8">
+    <Page scroll={false}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+        <View style={{ gap: 16, paddingBottom: 32 }}>
+          <Text style={{ fontSize: 26, fontWeight: "700", color: C.text, letterSpacing: -0.6 }}>Theme Lab — Obsidian Glass</Text>
+          <Text style={{ fontSize: 13, color: C.textSecondary }}>Fase 21.1: Obsidian Glass + Apple Crystal + Lime Neon. Tokens desde theme.config.js (única fuente de verdad). Claro y oscuro comparten la paleta obsidian.</Text>
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            <StatusPill label="Normal" tone="lime" icon="checkmark-circle" />
+            <StatusPill label="Activo" tone="blue" icon="flash" />
+            <StatusPill label="Error" tone="red" icon="alert-circle" />
+            <StatusPill label="Sin datos" tone="neutral" icon="file-tray-outline" />
+          </View>
+          <StateMessage state="empty" body="Ejemplo de estado sin datos (icono + texto, no sólo color)." />
           <View className="flex-row gap-2">
             {(["light", "dark"] as ColorScheme[]).map((scheme) => (
               <Pressable
@@ -110,7 +118,7 @@ export default function ThemeLabScreen() {
             ))}
           </View>
 
-          <ThemedView className="rounded-2xl border border-border p-4">
+          <Card variant="solid">
             <Text className="text-lg font-bold text-foreground">
               Tailwind tokens
             </Text>
@@ -201,9 +209,9 @@ export default function ThemeLabScreen() {
                 </Text>
               </View>
             </View>
-          </ThemedView>
+          </Card>
 
-          <ThemedView className="rounded-2xl border border-border p-4">
+          <Card variant="solid">
             <Text className="text-lg font-bold text-foreground">
               Palette values
             </Text>
@@ -215,10 +223,10 @@ export default function ThemeLabScreen() {
                 <ColorSwatch key={item.name} name={item.name} value={item.value} />
               ))}
             </View>
-          </ThemedView>
+          </Card>
         </View>
       </ScrollView>
-    </ScreenContainer>
+    </Page>
   );
 }
 

@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { BrandHeader, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+import { BrandHeader, C, Card, Chip, Notice, Page, PageTitle, SectionTitle, Touch } from "@/components/salud/ui";
 import { RemoteNutritionProfiles } from "@/components/salud/remote-nutrition";
 import { useSalud } from "@/components/salud/provider";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
@@ -131,14 +131,14 @@ export default function ComparisonScreen() {
 }
 
 const styles = StyleSheet.create({
-  selectorCard: { padding: 13, gap: 9, backgroundColor: "rgba(20, 23, 31, 0.78)", borderColor: "rgba(190, 205, 230, 0.18)" },
+  selectorCard: { padding: 13, gap: 9, backgroundColor: C.glassStrong, borderColor: C.outline },
   slotHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   slotLabel: { color: C.green, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
   slotHint: { color: C.muted, fontSize: 10 },
   selector: { gap: 7, paddingRight: 8 },
-  choice: { minHeight: 34, paddingHorizontal: 10 },
+  choice: { minHeight: Touch.min, paddingHorizontal: 10 },
   comparisonGrid: { gap: 10 },
-  foodCard: { gap: 9, backgroundColor: "rgba(18, 21, 29, 0.80)", borderColor: "rgba(190, 205, 230, 0.20)" },
+  foodCard: { gap: 9, backgroundColor: C.glassStrong, borderColor: C.outline },
   foodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   foodIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" },
   emoji: { fontSize: 22 },

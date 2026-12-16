@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Share, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
-import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
+import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle, Touch } from "@/components/salud/ui";
 import type { WellbeingEntry, WellbeingGoalKind } from "@/lib/salud/model";
 import { todayKey } from "@/lib/salud/model";
 import {
@@ -312,16 +312,16 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 9, backgroundColor: "rgba(18, 21, 29, 0.78)", borderColor: "rgba(190, 205, 230, 0.20)" },
+  card: { gap: 9, backgroundColor: C.glassStrong, borderColor: C.outline },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   label: { color: C.muted, fontSize: 11, fontWeight: "600", marginTop: 3 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: "rgba(25, 29, 38, 0.76)", color: C.text, fontSize: 14, paddingHorizontal: 12 },
+  input: { minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: C.glass, color: C.text, fontSize: 14, paddingHorizontal: 12 },
   twoCol: { flexDirection: "row", gap: 9 },
   flex: { flex: 1 },
   actionRow: { flexDirection: "row", gap: 9, marginTop: 4 },
   helper: { color: C.muted, fontSize: 12, lineHeight: 17 },
   statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  stat: { width: "31%", minWidth: 92, backgroundColor: "rgba(25, 29, 38, 0.70)", borderWidth: 1, borderColor: "rgba(190, 205, 230, 0.16)", borderRadius: 14, padding: 10 },
+  stat: { width: "31%", minWidth: 92, backgroundColor: C.glass, borderWidth: 1, borderColor: C.outline, borderRadius: 14, padding: 10 },
   statValue: { color: C.text, fontSize: 17, fontWeight: "800" },
   statLabel: { color: C.muted, fontSize: 10, fontWeight: "600", marginTop: 2 },
   habitRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
@@ -329,14 +329,14 @@ const styles = StyleSheet.create({
   chart: { flexDirection: "row", alignItems: "flex-end", gap: 3, minHeight: 104, paddingTop: 4 },
   barCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", minWidth: 10 },
   barValue: { color: C.muted, fontSize: 9, fontWeight: "700", minHeight: 12 },
-  bar: { width: "72%", borderRadius: 4, backgroundColor: "#30D158" },
-  barBlue: { width: "72%", borderRadius: 4, backgroundColor: "#64D2FF" },
+  bar: { width: "72%", borderRadius: 4, backgroundColor: C.green },
+  barBlue: { width: "72%", borderRadius: 4, backgroundColor: C.blue },
   barDay: { color: C.muted, fontSize: 9, marginTop: 3 },
-  energyChip: { color: C.text, fontSize: 11, fontWeight: "600", backgroundColor: "rgba(25, 29, 38, 0.70)", borderWidth: 1, borderColor: "rgba(190, 205, 230, 0.16)", borderRadius: 99, paddingHorizontal: 9, paddingVertical: 5 },
-  entryCard: { gap: 6, backgroundColor: "rgba(18, 21, 29, 0.70)", borderColor: "rgba(190, 205, 230, 0.16)" },
+  energyChip: { color: C.text, fontSize: 11, fontWeight: "600", backgroundColor: C.glass, borderWidth: 1, borderColor: C.outline, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 5 },
+  entryCard: { gap: 6, backgroundColor: C.glass, borderColor: C.outline },
   entryText: { color: C.text, fontSize: 13, fontWeight: "600", lineHeight: 18 },
-  goalBlock: { gap: 7, borderTopWidth: 1, borderTopColor: "rgba(190, 205, 230, 0.12)", paddingTop: 10 },
+  goalBlock: { gap: 7, borderTopWidth: 1, borderTopColor: C.outline, paddingTop: 10 },
   familyLine: { color: C.text, fontSize: 13, fontWeight: "600", lineHeight: 19 },
-  reportText: { color: C.text, fontSize: 12, lineHeight: 18, backgroundColor: "rgba(25, 29, 38, 0.70)", borderWidth: 1, borderColor: "rgba(190, 205, 230, 0.16)", borderRadius: 13, padding: 12 },
+  reportText: { color: C.text, fontSize: 12, lineHeight: 18, backgroundColor: C.glass, borderWidth: 1, borderColor: C.outline, borderRadius: 13, padding: 12 },
 });
 

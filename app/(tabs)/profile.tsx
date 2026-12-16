@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { Linking, Modal, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { AI_CONSENT_KEYS } from "@/lib/salud/model";
@@ -22,7 +22,7 @@ import { buildSyncPayload, parseSyncPayload } from "@/lib/salud/sync-utils";
 import * as Auth from "@/lib/_core/auth";
 import { trpc } from "@/lib/trpc";
 import type { ServiceState } from "@/server/_core/diagnostics";
-import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+import { BrandHeader, Button, C, Card, Chip, GlassModal, Notice, Page, PageTitle, SectionTitle, Touch } from "@/components/salud/ui";
 
 const CONSENT_LABELS: Record<AiConsentKey, { es: string; en: string }> = {
   assistant: { es: "Asistente con IA", en: "AI assistant" },
@@ -344,18 +344,24 @@ export default function ProfileScreen() {
         <Button title={t("clearData")} icon="trash-outline" variant="danger" onPress={() => setConfirmClear(true)} />
       </View>
 
-      <Modal transparent visible={confirmClear} animationType="fade" onRequestClose={() => setConfirmClear(false)}>
-        <View style={styles.modalBackdrop}><View style={styles.modalCard}><View style={styles.modalIcon}><Ionicons name="trash-outline" size={22} color={C.red} /></View><Text style={styles.modalTitle}>{t("clearConfirmTitle")}</Text><Text style={styles.modalBody}>{t("clearConfirmBody")}</Text><View style={styles.modalActions}><Button title={t("cancel")} variant="secondary" onPress={() => setConfirmClear(false)} style={styles.modalButton} /><Button title={t("clear")} variant="danger" onPress={async () => { setConfirmClear(false); await resetLocalData(); }} style={styles.modalButton} /></View></View></View>
-      </Modal>
+      <GlassModal
+        visible={confirmClear}
+        onClose={() => setConfirmClear(false)}
+        title={t("clearConfirmTitle")}
+        footer={<><Button title={t("cancel")} variant="secondary" onPress={() => setConfirmClear(false)} style={styles.modalButton} /><Button title={t("clear")} variant="danger" onPress={async () => { setConfirmClear(false); await resetLocalData(); }} style={styles.modalButton} /></>}
+      >
+        <View style={styles.modalIcon}><Ionicons name="trash-outline" size={22} color={C.red} /></View>
+        <Text style={styles.modalBody}>{t("clearConfirmBody")}</Text>
+      </GlassModal>
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  profileCard: { gap: 8, backgroundColor: "rgba(18, 21, 29, 0.78)", borderColor: "rgba(190, 205, 230, 0.20)" }, label: { color: C.muted, fontSize: 11, fontWeight: "600", marginTop: 3 }, input: { minHeight: 46, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: "rgba(25, 29, 38, 0.76)", color: C.text, fontSize: 14, paddingHorizontal: 12 },
-  fieldBlock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 }, stepper: { flexDirection: "row", alignItems: "center", gap: 18, backgroundColor: C.surface2, borderRadius: 99, padding: 4 }, stepButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" }, stepValue: { minWidth: 20, textAlign: "center", color: C.text, fontWeight: "700", fontSize: 15 },
-  sectionBlock: { gap: 10 }, helper: { color: C.muted, fontSize: 11, lineHeight: 17, marginTop: -5 }, memberPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, memberChip: { minHeight: 33 }, innerCard: { gap: 10, backgroundColor: "rgba(25, 29, 38, 0.70)", borderColor: "rgba(190, 205, 230, 0.18)" }, memberName: { color: C.text, fontWeight: "700", fontSize: 13 }, noAllergy: { color: C.muted, fontSize: 12, lineHeight: 18 }, chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#2E1010", borderWidth: 1, borderColor: "#612222", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 7 }, allergyText: { color: C.text, fontSize: 11, fontWeight: "600" },
-  addAllergyRow: { flexDirection: "row", gap: 7 }, allergyInput: { flex: 1, minHeight: 42, borderWidth: 1, borderColor: C.outline, backgroundColor: C.surface2, color: C.text, borderRadius: 13, paddingHorizontal: 11, fontSize: 13 }, smallAdd: { minHeight: 42, paddingHorizontal: 11 }, preferenceChip: { alignSelf: "flex-start", minHeight: 42 }, languageRow: { flexDirection: "row", gap: 8 }, languageChip: { flex: 1, minHeight: 45 },
+  profileCard: { gap: 8, backgroundColor: C.glassStrong, borderColor: C.outline }, label: { color: C.muted, fontSize: 11, fontWeight: "600", marginTop: 3 }, input: { minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: C.glass, color: C.text, fontSize: 14, paddingHorizontal: 12 },
+  fieldBlock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 }, stepper: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.surface2, borderRadius: 99, padding: 4 }, stepButton: { width: Touch.min, height: Touch.min, alignItems: "center", justifyContent: "center" }, stepValue: { minWidth: 20, textAlign: "center", color: C.text, fontWeight: "700", fontSize: 15 },
+  sectionBlock: { gap: 10 }, helper: { color: C.muted, fontSize: 11, lineHeight: 17, marginTop: -5 }, memberPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, memberChip: { minHeight: Touch.min }, innerCard: { gap: 10, backgroundColor: C.glass, borderColor: C.outline }, memberName: { color: C.text, fontWeight: "700", fontSize: 13 }, noAllergy: { color: C.muted, fontSize: 12, lineHeight: 18 }, chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.redTint, borderWidth: 1, borderColor: C.redBorder, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 7, minHeight: Touch.min }, allergyText: { color: C.text, fontSize: 11, fontWeight: "600" },
+  addAllergyRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyInput: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, backgroundColor: C.surface2, color: C.text, borderRadius: 13, paddingHorizontal: 11, fontSize: 13 }, smallAdd: { minHeight: Touch.min, paddingHorizontal: 11 }, preferenceChip: { alignSelf: "flex-start", minHeight: Touch.min }, languageRow: { flexDirection: "row", gap: 8 }, languageChip: { flex: 1, minHeight: Touch.min },
   serviceCard: { gap: 10, paddingVertical: 14 }, serviceRow: { flexDirection: "row", alignItems: "center", gap: 10 }, serviceDot: { width: 10, height: 10, borderRadius: 5 }, serviceText: { flex: 1 }, serviceName: { color: C.text, fontSize: 13, fontWeight: "700" }, serviceState: { color: C.muted, fontSize: 11, fontWeight: "600" },
-  modalBackdrop: { flex: 1, backgroundColor: "#000000B8", justifyContent: "center", padding: 24 }, modalCard: { backgroundColor: C.surface2, borderColor: C.outline2, borderWidth: 1, borderRadius: 24, padding: 21, gap: 13 }, modalIcon: { width: 44, height: 44, borderRadius: 15, backgroundColor: "#2E1010", alignItems: "center", justifyContent: "center" }, modalTitle: { color: C.text, fontSize: 19, fontWeight: "700" }, modalBody: { color: C.muted, fontSize: 13, lineHeight: 20 }, modalActions: { flexDirection: "row", gap: 9, marginTop: 3 }, modalButton: { flex: 1, paddingHorizontal: 8 },
+  modalIcon: { width: 44, height: 44, borderRadius: 15, alignSelf: "center", backgroundColor: C.redTint, alignItems: "center", justifyContent: "center" }, modalBody: { color: C.textSecondary, fontSize: 13, lineHeight: 20, textAlign: "center" }, modalButton: { flex: 1, paddingHorizontal: 8 },
 });

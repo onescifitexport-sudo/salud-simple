@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
-import { BrandHeader, Button, C, Card, Chip, IconTile, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+import { BrandHeader, Button, C, Card, Chip, IconTile, Notice, Page, PageTitle, SectionTitle, Touch } from "@/components/salud/ui";
 import { FOODS, FOOD_NUTRITION } from "@/lib/salud/data";
 import { filterFoodsByCountry, normalizeCountryCode, profileProvenance, searchNamesForFood } from "@/lib/salud/catalog-utils";
 import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
@@ -59,7 +59,7 @@ export default function FoodsScreen() {
       {filtered.length === 0 ? <Card><Text style={styles.foodNote}>{state.language === "es" ? "No encontramos coincidencias." : "No matches found."}</Text></Card> : null}
       <Notice body={t("sourceNote")} tone="blue" icon="information-circle-outline" />
       <Card style={styles.scannerCard}>
-        <View style={styles.scannerHead}><IconTile icon="scan-outline" color={C.blue} background="#13212A" /><View style={styles.foodTitleWrap}><Text style={styles.foodTitle}>{t("scanner")}</Text><Text style={styles.foodCategory}>{t("scannerDemo")}</Text></View></View>
+        <View style={styles.scannerHead}><IconTile icon="scan-outline" color={C.blue} background={C.greenTintSoft} /><View style={styles.foodTitleWrap}><Text style={styles.foodTitle}>{t("scanner")}</Text><Text style={styles.foodCategory}>{t("scannerDemo")}</Text></View></View>
         <Button title={state.language === "es" ? "Abrir demostración" : "Open demo"} icon="arrow-forward" variant="secondary" onPress={() => router.push("/scanner")} />
       </Card>
     </Page>
@@ -67,10 +67,10 @@ export default function FoodsScreen() {
 }
 
 const styles = StyleSheet.create({
-  searchWrap: { minHeight: 48, borderRadius: 15, backgroundColor: "rgba(24, 28, 37, 0.72)", borderWidth: 1, borderColor: C.outline2, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 9 },
-  searchInput: { flex: 1, color: C.text, fontSize: 13, paddingVertical: 10 }, filters: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, count: { color: C.green, backgroundColor: "#10251A", overflow: "hidden", borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3, fontSize: 10, fontWeight: "700" },
-  foodCard: { gap: 10, backgroundColor: "rgba(19, 22, 30, 0.78)", borderColor: "rgba(190, 205, 230, 0.20)" }, foodHead: { flexDirection: "row", alignItems: "center", gap: 12 }, foodEmoji: { width: 45, height: 45, borderRadius: 15, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" }, emoji: { fontSize: 23 }, foodTitleWrap: { flex: 1, gap: 4 }, foodTitle: { color: C.text, fontSize: 14, fontWeight: "700" }, foodCategory: { color: C.muted, fontSize: 11 }, statusDot: { width: 8, height: 8, borderRadius: 99 }, greenDot: { backgroundColor: C.green }, yellowDot: { backgroundColor: C.yellow }, grayDot: { backgroundColor: C.muted },
-  statusPill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.surface2, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 5 }, statusText: { fontSize: 10, fontWeight: "700" }, foodNote: { color: C.muted, fontSize: 12, lineHeight: 18 }, actions: { flexDirection: "row", gap: 8 }, actionButton: { flex: 1, minHeight: 42, paddingHorizontal: 8 },
-  contextCard: { gap: 4, backgroundColor: "rgba(15, 25, 20, 0.72)", borderColor: "rgba(48, 209, 88, 0.22)" },
-  scannerCard: { backgroundColor: "rgba(14, 25, 33, 0.78)", borderColor: "rgba(100, 210, 255, 0.25)", shadowColor: C.blue, shadowOpacity: 0.08, shadowRadius: 18, elevation: 3 }, scannerHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  searchWrap: { minHeight: 48, borderRadius: 15, backgroundColor: C.glass, borderWidth: 1, borderColor: C.outline2, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 9 },
+  searchInput: { flex: 1, color: C.text, fontSize: 13, paddingVertical: 10 }, filters: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, count: { color: C.green, backgroundColor: C.greenTint, overflow: "hidden", borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3, fontSize: 10, fontWeight: "700" },
+  foodCard: { gap: 10, backgroundColor: C.glassStrong, borderColor: C.outline }, foodHead: { flexDirection: "row", alignItems: "center", gap: 12 }, foodEmoji: { width: 45, height: 45, borderRadius: 15, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" }, emoji: { fontSize: 23 }, foodTitleWrap: { flex: 1, gap: 4 }, foodTitle: { color: C.text, fontSize: 14, fontWeight: "700" }, foodCategory: { color: C.muted, fontSize: 11 }, statusDot: { width: 8, height: 8, borderRadius: 99 }, greenDot: { backgroundColor: C.green }, yellowDot: { backgroundColor: C.yellow }, grayDot: { backgroundColor: C.muted },
+  statusPill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.surface2, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 5 }, statusText: { fontSize: 10, fontWeight: "700" }, foodNote: { color: C.muted, fontSize: 12, lineHeight: 18 }, actions: { flexDirection: "row", gap: 8 }, actionButton: { flex: 1, minHeight: Touch.action, paddingHorizontal: 8 },
+  contextCard: { gap: 4, backgroundColor: C.glass, borderColor: C.greenBorder },
+  scannerCard: { backgroundColor: C.glassStrong, borderColor: C.blueBorder, shadowColor: C.blue, shadowOpacity: 0.08, shadowRadius: 18, elevation: 3 }, scannerHead: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

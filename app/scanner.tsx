@@ -2,11 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { NutrientProfileView } from "@/components/salud/nutrition-profile";
-import { BrandHeader, Button, C, Card, Notice, Page, PageTitle } from "@/components/salud/ui";
+import { BrandHeader, Button, C, Card, Notice, Page, PageTitle, StateMessage, Touch } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { FOOD_NUTRITION, FOODS } from "@/lib/salud/data";
 import { normalizeFoodName } from "@/lib/salud/model";
@@ -177,7 +177,7 @@ export default function ScannerScreen() {
         </View>
       </Card>
 
-      {loading ? <View style={styles.loadingRow}><ActivityIndicator color={C.blue} /><Text style={styles.frameBody}>{es ? "Consultando Open Food Facts…" : "Querying Open Food Facts…"}</Text></View> : null}
+      {loading ? <StateMessage state="loading" body={es ? "Consultando Open Food Facts…" : "Querying Open Food Facts…"} /> : null}
       {error === "invalid" ? <Notice body={es ? "Código no válido: revisa los dígitos o la etiqueta (EAN-8, UPC o EAN-13)." : "Invalid code: check the digits on the label (EAN-8, UPC or EAN-13)."} tone="red" icon="alert-circle-outline" /> : null}
       {error === "not-found" ? <Notice body={es ? "Producto no encontrado en Open Food Facts. No se inventaron datos: escríbelo manualmente arriba si quieres agregarlo." : "Product not found in Open Food Facts. No data was invented: type it manually above to add it."} tone="yellow" icon="help-circle-outline" /> : null}
       {error === "offline" ? <Notice body={es ? "Sin conexión o la consulta falló. Puedes agregar el producto por nombre mientras tanto." : "Offline or the lookup failed. You can add the product by name meanwhile."} tone="yellow" icon="cloud-offline-outline" /> : null}
@@ -243,19 +243,18 @@ export default function ScannerScreen() {
 }
 
 const styles = StyleSheet.create({
-  scanFrame: { minHeight: 240, borderWidth: 1, borderStyle: "dashed", borderColor: "#3D6473", borderRadius: 24, backgroundColor: "rgba(17, 22, 30, 0.68)", alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
+  scanFrame: { minHeight: 240, borderWidth: 1, borderStyle: "dashed", borderColor: C.blueBorder, borderRadius: 24, backgroundColor: C.glass, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   cameraBox: { gap: 10 },
-  camera: { height: 320, borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: "rgba(180,195,220,0.22)" },
+  camera: { height: 320, borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: C.outline2 },
   cameraHint: { color: C.muted, fontSize: 12, textAlign: "center" },
-  scanIcon: { width: 76, height: 76, borderRadius: 24, backgroundColor: "rgba(34, 49, 63, 0.62)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(180,195,220,0.18)" },
+  scanIcon: { width: 76, height: 76, borderRadius: 24, backgroundColor: C.glass, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.outline },
   frameTitle: { color: C.text, fontSize: 17, fontWeight: "700", textAlign: "center" },
   frameBody: { color: C.muted, fontSize: 12, lineHeight: 18, textAlign: "center", maxWidth: 300 },
   resultCard: { gap: 10 },
   sectionLabel: { color: C.muted, fontSize: 12, fontWeight: "700", textTransform: "uppercase" },
-  inlineRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-  input: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: "rgba(180,195,220,0.18)", backgroundColor: "rgba(10,14,20,0.6)", color: C.text, paddingHorizontal: 12, fontSize: 14 },
-  smallButton: { minHeight: 44 },
-  loadingRow: { flexDirection: "row", alignItems: "center", gap: 10, justifyContent: "center" },
+  inlineRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
+  input: { flex: 1, minHeight: Touch.min, borderRadius: 12, borderWidth: 1, borderColor: C.outline, backgroundColor: C.glass, color: C.text, paddingHorizontal: 12, fontSize: 14 },
+  smallButton: { minHeight: Touch.min, flexGrow: 1, flexShrink: 1 },
   resultTitleRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   photo: { width: 52, height: 52, borderRadius: 14, backgroundColor: C.surface2 },
   yogurtIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" },

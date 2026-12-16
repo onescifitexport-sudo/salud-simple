@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
-import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
+import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle, StateMessage, Touch } from "@/components/salud/ui";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { FOODS, FOOD_NUTRITION } from "@/lib/salud/data";
 import { dailyTotals, entryNutrients, goalProgress, isValidDateKey, MEAL_TYPES } from "@/lib/salud/diary-utils";
@@ -109,7 +109,7 @@ export default function DiaryScreen() {
           <View style={styles.stat}><Text style={styles.statValue}>{totals?.count ?? 0}</Text><Text style={styles.statLabel}>{es ? "Registros" : "Entries"}</Text></View>
         </View>
         {energyProgress !== null ? <><Text style={styles.helper}>{es ? "Energía vs objetivo" : "Energy vs goal"}: {fmt(totals?.totals.energyKcal ?? null)} / {state.profile.calorieGoalKcal} kcal</Text><ProgressBar value={energyProgress} /></> : null}
-        {proteinProgress !== null ? <><Text style={styles.helper}>{es ? "Proteína vs objetivo" : "Protein vs goal"}: {fmt(totals?.totals.proteinG ?? null)} / {state.profile.proteinGoalG} g</Text><ProgressBar value={proteinProgress} color="#64D2FF" /></> : null}
+        {proteinProgress !== null ? <><Text style={styles.helper}>{es ? "Proteína vs objetivo" : "Protein vs goal"}: {fmt(totals?.totals.proteinG ?? null)} / {state.profile.proteinGoalG} g</Text><ProgressBar value={proteinProgress} color={C.blue} /></> : null}
         {totals && totals.count > 0 && (!totals.complete.energyKcal || !totals.complete.proteinG)
           ? <Text style={styles.helper}>{es ? "Hay alimentos sin datos verificados: esos nutrientes quedan N/D (el total es parcial)." : "Some foods have no verified data: those nutrients stay N/D (the total is partial)."}</Text> : null}
         <View style={styles.twoCol}>
@@ -121,6 +121,7 @@ export default function DiaryScreen() {
         <Button title={es ? "Guardar objetivos" : "Save goals"} icon="flag-outline" variant="secondary" onPress={saveGoals} />
       </Card>
 
+      {dayEntries.length === 0 ? <StateMessage state="empty" title={es ? "Sin registros para este día" : "No entries for this day"} body={es ? "Agrega tu primer alimento arriba para ver los totales y el objetivo diario." : "Add your first food above to see totals and the daily goal."} /> : null}
       {MEAL_TYPES.map((type) => {
         const entries = dayEntries.filter((e) => e.mealType === type);
         if (entries.length === 0) return null;
@@ -174,18 +175,18 @@ export default function DiaryScreen() {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 9, backgroundColor: "rgba(18, 21, 29, 0.78)", borderColor: "rgba(190, 205, 230, 0.20)" },
+  card: { gap: 9, backgroundColor: C.glassStrong, borderColor: C.outline },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   label: { color: C.muted, fontSize: 11, fontWeight: "600", marginTop: 3 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: "rgba(25, 29, 38, 0.76)", color: C.text, fontSize: 14, paddingHorizontal: 12 },
+  input: { minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: C.glass, color: C.text, fontSize: 14, paddingHorizontal: 12 },
   twoCol: { flexDirection: "row", gap: 9 },
   flex: { flex: 1 },
   helper: { color: C.muted, fontSize: 12, lineHeight: 17 },
   statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  stat: { width: "31%", minWidth: 92, backgroundColor: "rgba(25, 29, 38, 0.70)", borderWidth: 1, borderColor: "rgba(190, 205, 230, 0.16)", borderRadius: 14, padding: 10 },
+  stat: { width: "31%", minWidth: 92, backgroundColor: C.glass, borderWidth: 1, borderColor: C.outline, borderRadius: 14, padding: 10 },
   statValue: { color: C.text, fontSize: 17, fontWeight: "800" },
   statLabel: { color: C.muted, fontSize: 10, fontWeight: "600", marginTop: 2 },
-  entryCard: { gap: 4, backgroundColor: "rgba(18, 21, 29, 0.70)", borderColor: "rgba(190, 205, 230, 0.16)", marginBottom: 8 },
+  entryCard: { gap: 4, backgroundColor: C.glass, borderColor: C.outline, marginBottom: 8 },
   entryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   entryText: { color: C.text, fontSize: 13, fontWeight: "600", lineHeight: 18, flex: 1 },
 });
