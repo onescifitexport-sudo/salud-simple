@@ -43,8 +43,19 @@ export interface Profile {
   /** Five independent AI purposes. Each requires its own explicit opt-in;
    *  none is bundled with another, and all default to denied. */
   aiConsents: Record<AiConsentKey, boolean>;
-  /** ISO 3166 country preference ("" = not set by the user). */
+  /** ISO 3166 country preference ("" = not set by the user). Kept as the
+   *  residence alias for backward compatibility with stored states and
+   *  existing screens (menus/locator read `country`). */
   country: string;
+  /** Fase 20: country of residence (ISO 2 letters, "" = unset). Independent
+   *  from the market country: a person may live in one country and shop in
+   *  another. Falls back to `country` for profiles stored before fase 20. */
+  residenceCountry?: string;
+  /** Fase 20: country/market where food is bought (ISO 2 letters, "" = unset).
+   *  Falls back to the residence country when unset. */
+  marketCountry?: string;
+  /** Fase 20: decimal separator preference ("comma" = 1,5 · "dot" = 1.5). */
+  numberFormat?: "comma" | "dot";
   /** Unit system preference for quantities shown to the household. */
   units: "metric" | "imperial";
   /** Explicit opt-in for uploading this household state to the account server.
@@ -61,6 +72,34 @@ export function normalizeDailyGoal(value: unknown, max: number): number | null {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) && n > 0 && n <= max ? Math.round(n) : null;
 }
+
+export function normalizeNumberFormat(value: unknown): "comma" | "dot" {
+  return value === "dot" ? "dot" : "comma";
+}
+
+/**
+ * Fase 20 international context with back-compatible fallbacks: profiles
+ * stored before fase 20 only have `country`, which reads as residence and,
+ * when no separate market was set, also as the purchase market. Changing
+ * residence/market never touches any other profile data.
+ */
+export function internationalContext(profile: Pick<Profile, "country" | "residenceCountry" | "marketCountry" | "numberFormat">): {
+  residenceCountry: string;
+  marketCountry: string;
+  numberFormat: "comma" | "dot";
+} {
+  const residenceCountry = profile.residenceCountry || profile.country || "";
+  const marketCountry = profile.marketCountry || residenceCountry;
+  return { residenceCountry, marketCountry, numberFormat: normalizeNumberFormat(profile.numberFormat) };
+}
+
+/** Formats a number with the household decimal separator. Integers stay plain. */
+export function formatDecimalForProfile(value: number, profile: Pick<Profile, "numberFormat">, digits = 1): string {
+  if (!Number.isFinite(value)) return "—";
+  const fixed = value.toFixed(digits).replace(/\.?0+$/, "");
+  return normalizeNumberFormat(profile.numberFormat) === "comma" ? fixed.replace(".", ",") : fixed;
+}
+
 
 export type MealType = "breakfast" | "lunch" | "dinner" | "snack";
 
@@ -211,6 +250,9 @@ export const DEFAULT_STATE: SaludState = {
     useFamilyContext: true,
     aiConsents: { ...DEFAULT_AI_CONSENTS },
     country: "",
+    residenceCountry: "",
+    marketCountry: "",
+    numberFormat: "comma",
     units: "metric",
     syncEnabled: false,
     calorieGoalKcal: null,

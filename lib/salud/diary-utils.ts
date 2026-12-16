@@ -55,6 +55,11 @@ function normalizeProfile(value: unknown): NutrientProfile | null {
     accessedAt: cleanText(raw.accessedAt, 40) || null,
     preparation: cleanText(raw.preparation, 120) || null,
     notes: cleanText(raw.notes, 300),
+    // Fase 20: preserve an explicit traceability origin when valid.
+    origin:
+      raw.origin === "official-source" || raw.origin === "commercial-label" || raw.origin === "user-entered" || raw.origin === "estimated-conversion" || raw.origin === "unavailable"
+        ? raw.origin
+        : undefined,
   };
   for (const [field, max] of PROFILE_FIELDS) profile[field] = nullableInRange(raw[field], 0, max);
   return profile;

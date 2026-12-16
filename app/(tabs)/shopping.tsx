@@ -19,12 +19,13 @@ function formatAmount(amount: number, language: "es" | "en", currency: string) {
 }
 
 export default function ShoppingScreen() {
-  const { state, t, setScale, addManualItem, addToList, toggleListItem, undoListChange } = useSalud();
+  const { state, t, setScale, addManualItem, addToList, toggleListItem, undoListChange, moveListItemToPantry, applyPantryToList } = useSalud();
   const router = useRouter();
   const [newItem, setNewItem] = useState("");
   const [category, setCategory] = useState<GroceryCategory>("other");
   const [showOptimize, setShowOptimize] = useState(false);
   const [blockedMessage, setBlockedMessage] = useState("");
+  const [pantryMessage, setPantryMessage] = useState("");
   const shoppingConsent = hasAiConsent(state.profile, "shoppingOptimization");
   const shoppingAi = trpc.ai.shoppingSuggestions.useMutation();
   const [aiBusy, setAiBusy] = useState(false);
@@ -108,6 +109,24 @@ export default function ShoppingScreen() {
           </View>
         );
       })()}
+      {state.list.length > 0 ? (
+        <View style={styles.pantryRow}>
+          <Button
+            title={state.language === "es" ? "Descontar lo que ya tengo" : "Deduct what I already have"}
+            icon="cube-outline"
+            variant="secondary"
+            onPress={() => {
+              const result = applyPantryToList();
+              setPantryMessage(
+                result.covered.length === 0
+                  ? state.language === "es" ? "La despensa no cubre ningún artículo con nombre y unidad compatibles. No se descontó nada." : "The pantry covers no item with a compatible name and unit. Nothing was deducted."
+                  : state.language === "es" ? `Descontado de la despensa: ${result.covered.join(", ")}.` : `Deducted from pantry: ${result.covered.join(", ")}.`,
+              );
+            }}
+          />
+        </View>
+      ) : null}
+      {pantryMessage ? <Notice body={pantryMessage} tone="blue" icon="cube-outline" /> : null}
       <View style={styles.listHeader}><SectionTitle title={t("listDemo")} /><Text style={styles.itemCount}>{state.list.length}</Text></View>
       {state.list.length === 0 ? <Card><Text style={styles.emptyText}>{t("emptyList")}</Text></Card> : CATEGORY_ORDER.map((group) => {
         const items = state.list.filter((item) => item.category === group);
@@ -122,6 +141,26 @@ export default function ShoppingScreen() {
                     <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>{item.checked ? <Ionicons name="checkmark" size={15} color={C.greenText} /> : null}</View>
                     <View style={styles.itemNameWrap}><Text style={[styles.itemName, item.checked && styles.itemChecked]}>{displayFoodName(state.language, item.name)}</Text><Text style={styles.itemQty}>{item.quantity} · {state.language === "es" ? (item.source === "menu" ? "desde menú" : "artículo local") : (item.source === "menu" ? "from menu" : "local item")}</Text>{(() => { const conflicts = findAllergyConflicts(item.name, state.profile.members); return conflicts.length > 0 ? <Text style={styles.itemAllergy}>{state.language === "es" ? "Posible alergia" : "Possible allergy"}: {describeAllergyConflicts(conflicts)}</Text> : null; })()}{vegetarianMembers(state.profile).length > 0 && isMeatName(item.name) ? <Text style={styles.itemVegetarian}>{state.language === "es" ? "No vegetariano" : "Not vegetarian"}</Text> : null}</View>
                     <Text style={styles.itemPrice}>{item.sampleEstimate ? formatAmount(item.sampleEstimate * item.quantity, state.language, state.profile.currency) : "—"}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.locateRow}
+                    accessibilityRole="button"
+                    accessibilityLabel={state.language === "es" ? `Guardar ${item.name} en la despensa` : `Store ${item.name} in the pantry`}
+                    onPress={() => {
+                      const result = moveListItemToPantry(item.id);
+                      if (!result.moved && result.blocked.length > 0) {
+                        setPantryMessage(
+                          state.language === "es"
+                            ? `No se guardó en la despensa: coincide con una alergia declarada (${describeAllergyConflicts(result.blocked.flatMap((b) => b.conflicts))}).`
+                            : `Not stored in the pantry: it matches a declared allergy (${describeAllergyConflicts(result.blocked.flatMap((b) => b.conflicts))}).`,
+                        );
+                        return;
+                      }
+                      setPantryMessage(state.language === "es" ? `${item.name} pasó a la despensa. Puedes añadirle la fecha de vencimiento allí.` : `${item.name} moved to the pantry. You can add its expiry date there.`);
+                    }}
+                  >
+                    <Ionicons name="cube-outline" color={C.green} size={14} />
+                    <Text style={styles.locateText}>{state.language === "es" ? "Ya lo compré · guardar en despensa" : "Bought it · store in pantry"}</Text>
                   </Pressable>
                   {!item.checked ? (
                     <Pressable
@@ -206,6 +245,7 @@ const styles = StyleSheet.create({
   itemQty: { color: C.muted, fontSize: 10 },
   itemAllergy: { color: C.red, fontSize: 10, fontWeight: "700" },
   itemVegetarian: { color: C.green, fontSize: 10, fontWeight: "700" },
+  pantryRow: { gap: 8 },
   locateRow: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingBottom: 8 },
   locateText: { color: C.green, fontSize: 12, fontWeight: "700" },
   itemPrice: { color: C.muted, fontSize: 12, fontWeight: "600" },

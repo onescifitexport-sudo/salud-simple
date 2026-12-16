@@ -18,6 +18,19 @@ export function foodAppliesToCountry(food: FoodCard, country: string): boolean {
   return food.countries.map(normalizeCountryCode).includes(code);
 }
 
+/** Fase 20: all searchable names of a canonical food (title EN/ES + aliases + regional names). */
+export function searchNamesForFood(food: FoodCard): string[] {
+  return [food.title, food.titleEn, ...(food.aliases ?? []), ...Object.values(food.regionalNames ?? {})];
+}
+
+/** Fase 20: regional display name for a market/residence country, original name kept otherwise. */
+export function regionalNameFor(food: FoodCard, country: string | null | undefined, language: "es" | "en"): string {
+  const code = normalizeCountryCode(country ?? "");
+  const regional = code ? food.regionalNames?.[code] : undefined;
+  const base = language === "es" ? food.title : food.titleEn;
+  return regional && regional !== base ? `${base} (${regional})` : base;
+}
+
 export function filterFoodsByCountry<T extends FoodCard>(foods: readonly T[], country: string): T[] {
   return foods.filter((food) => foodAppliesToCountry(food, country));
 }

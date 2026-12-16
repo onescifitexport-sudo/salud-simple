@@ -2,6 +2,8 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
 import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+import { FOODS, FOOD_NUTRITION } from "@/lib/salud/data";
+import { catalogSourceStats, classifyNutrientOrigin, FOOD_SOURCES } from "@/lib/salud/sources";
 import { trpc } from "@/lib/trpc";
 
 /**
@@ -42,6 +44,44 @@ export default function AdminScreen() {
 
       {me.data?.role === "admin" ? (
         <>
+          <SectionTitle title={es ? "Fuentes alimentarias internacionales" : "International food sources"} />
+          <Text style={styles.helper}>
+            {es
+              ? "Registro de fuentes (§10). Estar en el directorio no garantiza calidad automática. No se muestra ninguna clave; las claves viven solo en el servidor."
+              : "Source registry (§10). Directory inclusion is not an automatic quality guarantee. No key is shown; keys live only on the server."}
+          </Text>
+          {(() => {
+            const stats = catalogSourceStats(FOODS, FOOD_NUTRITION);
+            return (
+              <>
+                <Text style={styles.meta}>
+                  {es ? "Alimentos del catálogo: " : "Catalog foods: "}{stats.totalFoods}
+                  {` · ${es ? "sin fuente verificable: " : "without verifiable source: "}${stats.foodsWithoutVerifiableSource}`}
+                  {` · ${es ? "perfiles no disponibles: " : "profiles unavailable: "}${stats.profilesUnavailable}`}
+                </Text>
+                <Text style={styles.meta}>
+                  {es ? "Países cubiertos por el catálogo local: " : "Countries covered by the local catalog: "}
+                  {stats.countriesCovered.length ? stats.countriesCovered.join(", ") : es ? "ninguno declarado (genérico)" : "none declared (generic)"}
+                </Text>
+              </>
+            );
+          })()}
+          {FOOD_SOURCES.map((source) => (
+            <Card key={source.id} style={styles.row}>
+              <View style={styles.rowHead}>
+                <Text style={styles.action}>{source.name}</Text>
+                <Chip title={source.connection} icon={source.connection === "active-no-key" ? "checkmark-circle-outline" : source.connection === "requires-server-key" ? "key-outline" : "book-outline"} />
+              </View>
+              <Text style={styles.meta}>{source.organization} · {source.coverage}</Text>
+              <Text style={styles.meta}>{source.infoType}</Text>
+              <Text style={styles.meta}>{source.qualityNote}</Text>
+              <Text style={styles.meta}>{source.termsNote}</Text>
+              {(() => {
+                const origins = new Set(Object.values(FOOD_NUTRITION).flatMap((rec) => (rec.profiles ?? []).map((pr) => classifyNutrientOrigin(pr))));
+                return origins.size ? <Text style={styles.meta}>{es ? "Orígenes de nutrientes presentes en el catálogo: " : "Nutrient origins present in the catalog: "}{[...origins].join(", ")}</Text> : null;
+              })()}
+            </Card>
+          ))}
           <SectionTitle title={es ? "Registro de auditoría" : "Audit log"} />
           <Text style={styles.helper}>
             {es

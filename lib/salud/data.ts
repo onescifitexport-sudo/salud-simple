@@ -1,6 +1,7 @@
 import type { ImageSourcePropType } from "react-native";
 import Constants from "expo-constants";
 import type { GroceryCategory } from "@/lib/salud/model";
+import type { NutrientOrigin } from "./sources";
 
 const mealPhotoPath = "/manus-storage/public/async-images/NBv5AA7oPURi7idTG9FCKd/image-1.webp";
 const apiBaseUrl = String(Constants.expoConfig?.extra?.apiBaseUrl ?? "").replace(/\/api\/?$/, "").replace(/\/+$/, "");
@@ -182,6 +183,17 @@ export interface FoodCard {
   emoji: string;
   /** ISO country codes this entry was sourced for. Absent = generic food, applies everywhere. */
   countries?: string[];
+  /** Fase 20 canonical identity: alternate/regional names for search. They
+   *  never merge foods by name similarity — equivalence still requires
+   *  species, variety, preparation, processing and regional context. */
+  aliases?: string[];
+  /** Fase 20: regional display names keyed by ISO country code. */
+  regionalNames?: Record<string, string>;
+  /** Fase 20: presentation state of the food. */
+  state?: "raw" | "cooked" | "processed" | "other";
+  /** Fase 20: external identifiers (e.g. USDA FDC id). Commercial products
+   *  (brand, manufacturer, barcode, market) remain a separate entity. */
+  externalIds?: { source: string; id: string }[];
 }
 
 export type NutritionValueStatus = "verified" | "estimated" | "unavailable";
@@ -204,6 +216,10 @@ export interface NutrientProfile {
   accessedAt: string | null;
   preparation: string | null;
   notes: string;
+  /** Fase 20 traceability origin. Optional: when absent it is derived from
+   *  status + sourceName by classifyNutrientOrigin() (lib/salud/sources). */
+  /** Fase 20: documented provenance of the values, when known. */
+  origin?: NutrientOrigin;
 }
 
 export interface FoodNutritionRecord {
@@ -661,11 +677,11 @@ export const FOODS: FoodCard[] = [
   { id: "fresh-cheese", title: "Queso fresco", titleEn: "Fresh cheese", category: "Lácteo", categoryEn: "Dairy", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🧀" },
   { id: "almonds", title: "Almendras", titleEn: "Almonds", category: "Fruto seco", categoryEn: "Nut", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🥜" },
   { id: "walnuts", title: "Nueces", titleEn: "Walnuts", category: "Fruto seco", categoryEn: "Nut", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🌰" },
-  { id: "black-beans", title: "Frijoles negros cocidos", titleEn: "Cooked black beans", category: "Legumbre", categoryEn: "Legume", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🫘", countries: ["MX", "CO", "VE"] },
+  { id: "black-beans", title: "Frijoles negros cocidos", titleEn: "Cooked black beans", category: "Legumbre", categoryEn: "Legume", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🫘", countries: ["MX", "CO", "VE"], aliases: ["frijoles negros", "porotos negros"], state: "cooked" },
   { id: "chickpeas", title: "Garbanzos cocidos", titleEn: "Cooked chickpeas", category: "Legumbre", categoryEn: "Legume", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🫘" },
-  { id: "corn-tortilla", title: "Tortilla de maíz", titleEn: "Corn tortilla", category: "Tradicional regional", categoryEn: "Regional traditional", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🌮", countries: ["MX"] },
-  { id: "arepa", title: "Arepa de maíz", titleEn: "Corn arepa", category: "Tradicional regional", categoryEn: "Regional traditional", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🫓", countries: ["CO", "VE"] },
-  { id: "ripe-plantain", title: "Plátano maduro", titleEn: "Ripe plantain", category: "Fruta", categoryEn: "Fruit", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🍌", countries: ["CO", "VE", "MX"] },
+  { id: "corn-tortilla", title: "Tortilla de maíz", titleEn: "Corn tortilla", category: "Tradicional regional", categoryEn: "Regional traditional", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🌮", countries: ["MX"], aliases: ["tortilla", "tortilla de maíz mexicana"], state: "cooked" },
+  { id: "arepa", title: "Arepa de maíz", titleEn: "Corn arepa", category: "Tradicional regional", categoryEn: "Regional traditional", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🫓", countries: ["CO", "VE"], aliases: ["arepa venezolana", "arepa colombiana"], state: "cooked" },
+  { id: "ripe-plantain", title: "Plátano maduro", titleEn: "Ripe plantain", category: "Fruta", categoryEn: "Fruit", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🍌", countries: ["CO", "VE", "MX"], aliases: ["plátano macho", "banana macho", "maduro"], state: "cooked" },
   { id: "campesino-cheese", title: "Queso campesino", titleEn: "Campesino cheese", category: "Lácteo", categoryEn: "Dairy", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🧀", countries: ["CO"] },
   { id: "dulce-de-leche", title: "Dulce de leche", titleEn: "Milk caramel", category: "Tradicional regional", categoryEn: "Regional traditional", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🍮", countries: ["AR"] },
   { id: "feijao-carioca", title: "Frijoles carioca cocidos", titleEn: "Cooked carioca beans", category: "Legumbre", categoryEn: "Legume", note: "Ficha de catalogo; perfil nutricional pendiente de fuente verificable (USDA, etiqueta o tabla oficial). Sin valores hasta verificarlos.", noteEn: "Catalog card; nutrient profile pending a verifiable source (USDA, label or official table). No values until verified.", status: "unavailable", emoji: "🫘", countries: ["BR"] },

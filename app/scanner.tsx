@@ -7,7 +7,7 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View 
 import { useSalud } from "@/components/salud/provider";
 import { NutrientProfileView } from "@/components/salud/nutrition-profile";
 import { BrandHeader, Button, C, Card, Notice, Page, PageTitle } from "@/components/salud/ui";
-import { describeAllergyConflicts } from "@/lib/salud/allergy-utils";
+import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { FOOD_NUTRITION, FOODS } from "@/lib/salud/data";
 import { normalizeFoodName } from "@/lib/salud/model";
 import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
@@ -19,7 +19,7 @@ type LookupError = "invalid" | "not-found" | "offline" | null;
 
 export default function ScannerScreen() {
   const router = useRouter();
-  const { state, t, addToList } = useSalud();
+  const { state, t, addToList, upsertPantryItem } = useSalud();
   const labelConsent = hasAiConsent(state.profile, "labelReading");
   const analyzeLabel = trpc.ai.analyzeLabel.useMutation();
   const [labelBusy, setLabelBusy] = useState(false);
@@ -121,6 +121,18 @@ export default function ScannerScreen() {
     setBlockedMessage(""); setAdded(true);
   };
 
+  const storeInPantry = () => {
+    if (!product || safety?.verdict === "blocked") return;
+    const name = product.name || product.brand || product.barcode;
+    const conflicts = findAllergyConflicts(name, state.profile.members);
+    if (conflicts.length > 0) {
+      setBlockedMessage(es ? `No se guardó en la despensa: alergia declarada (${describeAllergyConflicts(conflicts)}).` : `Not stored in the pantry: declared allergy (${describeAllergyConflicts(conflicts)}).`);
+      return;
+    }
+    upsertPantryItem({ name, quantity: 1, unit: "", category: "other", expiresOn: null, addedOn: new Date().toISOString().slice(0, 10) });
+    setBlockedMessage(""); setAdded(true);
+  };
+
   const addManualName = () => {
     const name = manualName.trim();
     if (!name) return;
@@ -214,7 +226,12 @@ export default function ScannerScreen() {
             {es ? `Procedencia: Open Food Facts · consultado el ${product.accessedAt}. Valores ausentes = N/D.` : `Source: Open Food Facts · queried on ${product.accessedAt}. Missing values = N/D.`}
           </Text>
 
-          {safety?.verdict !== "blocked" ? <Button title={added ? t("addedIngredients") : es ? "Añadir a mi lista" : "Add to my list"} icon="add" onPress={addProduct} /> : <Text style={styles.blockedText}>{es ? "Este producto está bloqueado por alergia y no se puede agregar." : "This product is blocked by allergy and cannot be added."}</Text>}
+          {safety?.verdict !== "blocked" ? (
+            <View style={styles.inlineRow}>
+              <Button title={added ? t("addedIngredients") : es ? "Añadir a mi lista" : "Add to my list"} icon="add" onPress={addProduct} style={styles.smallButton} />
+              <Button title={es ? "Guardar en despensa" : "Store in pantry"} icon="cube-outline" variant="secondary" onPress={storeInPantry} style={styles.smallButton} />
+            </View>
+          ) : <Text style={styles.blockedText}>{es ? "Este producto está bloqueado por alergia y no se puede agregar." : "This product is blocked by allergy and cannot be added."}</Text>}
           {localMatch ? <Pressable onPress={() => router.push({ pathname: "/food-detail", params: { id: localMatch.id } })} style={styles.detailLink}><Text style={styles.detailLinkText}>{t("viewDetail")}</Text><Ionicons name="arrow-forward" size={15} color={C.green} /></Pressable> : null}
           <Pressable onPress={() => router.push({ pathname: "/locator", params: { food: product.name ?? localMatch?.title ?? "" } })} style={styles.detailLink}><Text style={styles.detailLinkText}>{es ? "Dónde comprar este producto" : "Where to buy this product"}</Text><Ionicons name="map-outline" size={15} color={C.green} /></Pressable>
         </Card>
