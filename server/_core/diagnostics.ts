@@ -61,8 +61,7 @@ async function probeUsda(): Promise<ServiceState> {
   const url = new URL("https://api.nal.usda.gov/fdc/v1/foods/search");
   url.searchParams.set("query", "apple");
   url.searchParams.set("pageSize", "1");
-  url.searchParams.set("api_key", ENV.usdaApiKey);
-  const result = await probeHttp(url.toString());
+  const result = await probeHttp(url.toString(), { headers: { "X-Api-Key": ENV.usdaApiKey } });
   return classifyProbe({ configured: true, ...result });
 }
 

@@ -28,25 +28,25 @@ describe("classifyProbe", () => {
 describe("allowRequest rate limiter", () => {
   beforeEach(() => resetRateLimiter());
 
-  it("allows up to the limit and then refuses repeats", () => {
+  it("allows up to the limit and then refuses repeats", async () => {
     const t0 = 1_700_000_000_000;
-    expect(allowRequest("usda", "1.2.3.4", 3, t0)).toBe(true);
-    expect(allowRequest("usda", "1.2.3.4", 3, t0 + 100)).toBe(true);
-    expect(allowRequest("usda", "1.2.3.4", 3, t0 + 200)).toBe(true);
-    expect(allowRequest("usda", "1.2.3.4", 3, t0 + 300)).toBe(false);
+    expect(await allowRequest("usda", "1.2.3.4", 3, t0)).toBe(true);
+    expect(await allowRequest("usda", "1.2.3.4", 3, t0 + 100)).toBe(true);
+    expect(await allowRequest("usda", "1.2.3.4", 3, t0 + 200)).toBe(true);
+    expect(await allowRequest("usda", "1.2.3.4", 3, t0 + 300)).toBe(false);
   });
 
-  it("keeps budgets independent per namespace and per client", () => {
+  it("keeps budgets independent per namespace and per client", async () => {
     const t0 = 1_700_000_000_000;
-    allowRequest("usda", "1.2.3.4", 1, t0);
-    expect(allowRequest("usda", "1.2.3.4", 1, t0 + 1)).toBe(false);
-    expect(allowRequest("places", "1.2.3.4", 1, t0 + 1)).toBe(true);
-    expect(allowRequest("usda", "5.6.7.8", 1, t0 + 1)).toBe(true);
+    await allowRequest("usda", "1.2.3.4", 1, t0);
+    expect(await allowRequest("usda", "1.2.3.4", 1, t0 + 1)).toBe(false);
+    expect(await allowRequest("places", "1.2.3.4", 1, t0 + 1)).toBe(true);
+    expect(await allowRequest("usda", "5.6.7.8", 1, t0 + 1)).toBe(true);
   });
 
-  it("forgets hits after the one-minute window", () => {
+  it("forgets hits after the one-minute window", async () => {
     const t0 = 1_700_000_000_000;
-    allowRequest("usda", "1.2.3.4", 1, t0);
-    expect(allowRequest("usda", "1.2.3.4", 1, t0 + 60_001)).toBe(true);
+    await allowRequest("usda", "1.2.3.4", 1, t0);
+    expect(await allowRequest("usda", "1.2.3.4", 1, t0 + 60_001)).toBe(true);
   });
 });

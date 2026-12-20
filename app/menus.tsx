@@ -1,10 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useSalud } from "@/components/salud/provider";
-import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, SectionTitle } from "@/components/salud/ui";
+import { BrandHeader, Button, C, Card, Chip, Notice, Page, PageTitle, ProgressBar, SectionTitle } from "@/components/salud/ui";
+import { DishCard } from "@/components/salud/dish-card";
+import { hasBundledMealImage as hasBundled } from "../shared/menu-catalog";
+import { useMenuImages } from "@/hooks/use-menu-images";
 import { describeAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { contextualMembers, hasAiConsent, isMeatName, mealHasMeat, memberIsVegetarian, vegetarianMembers } from "@/lib/salud/family-utils";
 import { trpc } from "@/lib/trpc";
@@ -16,12 +19,13 @@ import { todayKey } from "@/lib/salud/model";
 import { displayFoodName } from "@/lib/salud/i18n";
 import type { CopyKey } from "@/lib/salud/i18n";
 
+const MENU_PHOTO_IDS = MEALS.map((meal) => meal.id);
+
 export default function MenusScreen() {
   const router = useRouter();
   const { state, t, setScale, addToList } = useSalud();
   const [notice, setNotice] = useState("");
   const [noticeTone, setNoticeTone] = useState<"green" | "red">("green");
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const vegMembers = vegetarianMembers(state.profile);
   const menuConsent = hasAiConsent(state.profile, "menuSuggestions");
   const suggestMenus = trpc.ai.suggestMenus.useMutation();
@@ -59,6 +63,24 @@ export default function MenusScreen() {
   // preferences apply only with family context on. Nutrition stays N/D unless
   // a matched catalog food has a profile usable at serving basis.
   const es = state.language === "es";
+  const menuImages = useMenuImages(MENU_PHOTO_IDS);
+  const photosAvailable = MENU_PHOTO_IDS.filter((id) => {
+    const entry = menuImages.images[id];
+    return entry?.bundled || entry?.status === "available";
+  }).length;
+  const photosTotal = MENU_PHOTO_IDS.length;
+  const photoProviderMessage = (() => {
+    if (!menuImages.signedIn) return es ? "Inicia sesión para generar y ver las fotografías propias de cada plato. Las fotos ya incluidas del catálogo siguen visibles." : "Sign in to generate and see each dish's own photograph. Photos already included in the catalog remain visible.";
+    if (menuImages.statusLoading) return es ? "Consultando la disponibilidad del proveedor de imágenes…" : "Checking image provider availability…";
+    const reason = menuImages.provider.reason;
+    if (reason === "disabled") return es ? "La generación está desactivada en el servidor (MENU_IMAGE_GENERATION_ENABLED=true). Las fotos del catálogo propio siguen visibles; no se simulan imágenes." : "Generation is disabled on the server (MENU_IMAGE_GENERATION_ENABLED=true). Own catalog photos remain visible; no images are simulated.";
+    if (reason === "not_configured") return es ? "Falta configurar el proveedor en el servidor (BUILT_IN_FORGE_API_URL y BUILT_IN_FORGE_API_KEY). No se simulan fotografías." : "The provider is not configured on the server (BUILT_IN_FORGE_API_URL and BUILT_IN_FORGE_API_KEY). No photographs are simulated.";
+    if (reason === "provider_unavailable") return es ? "El proveedor de imágenes no responde ahora mismo. La generación se reintentará cuando vuelva a estar disponible." : "The image provider is not responding right now. Generation will be retried when it is available again.";
+    if (reason === "model_unavailable") return es ? "El modelo de imágenes configurado no está disponible en el proveedor. No se generan imágenes alternativas." : "The configured image model is not available from the provider. No substitute images are generated.";
+    if (reason === "daily_limit") return es ? `Se alcanzó el límite diario de generación (${menuImages.provider.usedToday}/${menuImages.provider.dailyLimit}). Las fotos pendientes se reanudan mañana.` : `Daily generation limit reached (${menuImages.provider.usedToday}/${menuImages.provider.dailyLimit}). Pending photos resume tomorrow.`;
+    if (!menuImages.provider.ready) return es ? "El proveedor de imágenes todavía no está listo. Las fotos pendientes no se generan hasta que lo esté." : "The image provider is not ready yet. Pending photos will not generate until it is.";
+    return null;
+  })();
   const [selectedMemberId, setSelectedMemberId] = useState("");
   const planMembers = contextualMembers(state.profile);
   const activeMember = planMembers.find((m) => m.id === selectedMemberId) ?? planMembers[0];
@@ -180,23 +202,65 @@ export default function MenusScreen() {
           })}
         </Card>
       ) : null}
-      {notice ? <Notice body={notice} tone={noticeTone} icon={noticeTone === "red" ? "warning-outline" : "checkmark-circle-outline"} /> : null}
-      {orderedMeals.map((meal) => (
-        <Card key={meal.id} style={styles.mealCard}>
-          <View style={styles.imageWrap}>
-            {meal.image && !failedImages[meal.id] ? <Image source={meal.image} style={styles.mealImage} resizeMode="cover" accessibilityLabel={meal.title} onError={() => setFailedImages((current) => ({ ...current, [meal.id]: true }))} /> : <View style={styles.illustration}><Text style={styles.illustrationEmoji}>{meal.imageEmoji}</Text><Text style={styles.illustrationLabel}>{t("sampleOnly")}</Text></View>}
-            <View style={styles.timeBadge}><Ionicons name="time-outline" size={13} color={C.text} /><Text style={styles.timeText}>{meal.minutes} {t("minutes")}</Text></View>
+      <SectionTitle title={es ? "Fotografías propias de cada plato" : "Each dish's own photograph"} />
+      <Card variant="liquid" style={styles.photoStudio}>
+        <View style={styles.photoStudioHead}>
+          <View style={styles.photoStudioIcon}><Ionicons name="camera-outline" size={18} color={C.green} /></View>
+          <View style={styles.photoStudioCopy}>
+            <Text style={styles.photoStudioTitle}>{es ? "Una fotografía específica para cada plato" : "A specific photograph for every dish"}</Text>
+            <Text style={styles.photoStudioText}>
+              {es
+                ? "Se generan en el servidor con el nombre, los ingredientes y la presentación del plato, y se guardan en caché persistente para no repetir costes. La lista de menús nunca espera a la generación."
+                : "Generated server-side from the dish name, ingredients and plating, then stored in a persistent cache to avoid repeated cost. The menu list never waits for generation."}
+            </Text>
           </View>
-          <View style={styles.mealContent}>
-            <Text style={styles.mealType}>{t(meal.mealType as CopyKey)}</Text>
-            <Text style={styles.mealTitle}>{state.language === "es" ? meal.title : meal.titleEn}</Text>
-            <Text style={styles.mealDescription}>{state.language === "es" ? meal.description : meal.descriptionEn}</Text>
-            <View style={styles.ingredientsBlock}>
-              <Text style={styles.ingredientsTitle}>{t("ingredients")} · {meal.ingredients.length * state.scale}</Text>
-              <Text style={styles.ingredientsText}>{meal.ingredients.map((item) => `${displayFoodName(state.language, item.name)}${state.scale > 1 ? ` ×${item.quantity * state.scale}` : ""}`).join(" · ")}</Text>
-            </View>
-            {vegMembers.length > 0 && mealHasMeat(meal.ingredients.map((i) => i.name)) ? <Text style={styles.vegNote}>{state.language === "es" ? "Contiene carne: sus ingredientes cárnicos no se agregarán a la lista." : "Contains meat: meat ingredients will not be added to the list."}</Text> : null}
-            <Button title={t("addIngredients")} icon="add-circle-outline" onPress={() => {
+        </View>
+        <View style={styles.photoCounterRow}>
+          <Text style={styles.photoCounter}>{es ? "Con foto propia" : "With own photo"}: <Text style={styles.photoCounterStrong}>{photosAvailable}/{photosTotal}</Text></Text>
+          {menuImages.signedIn && !menuImages.statusLoading ? (
+            <Text style={styles.photoUsage}>{es ? "Generadas hoy" : "Generated today"}: {menuImages.provider.usedToday}/{menuImages.provider.dailyLimit}</Text>
+          ) : null}
+        </View>
+        <ProgressBar value={photosAvailable / photosTotal} />
+        {photoProviderMessage ? <Notice body={photoProviderMessage} tone={menuImages.signedIn && menuImages.provider.ready ? "green" : "yellow"} icon={menuImages.signedIn && menuImages.provider.ready ? "checkmark-circle-outline" : "information-circle-outline"} /> : null}
+        {menuImages.signedIn && menuImages.provider.ready ? (
+          <View style={styles.photoActions}>
+            {menuImages.pendingIds.length > 0 ? <Text style={styles.photoStudioText}>{es ? `${menuImages.pendingIds.length} plato(s) esperando fotografía. La generación arranca automáticamente en segundo plano, sin bloquear las recetas.` : `${menuImages.pendingIds.length} dish(es) waiting for a photograph. Generation starts automatically in the background without blocking recipes.`}</Text> : null}
+            {menuImages.failedIds.length > 0 ? (
+              <Button title={es ? `Reintentar fotografías fallidas (${menuImages.failedIds.length})` : `Retry failed photographs (${menuImages.failedIds.length})`} icon="refresh-outline" variant="secondary" disabled={menuImages.requesting} onPress={menuImages.retryFailed} />
+            ) : null}
+            {menuImages.pendingIds.length > 0 ? (
+              <Button title={es ? `Generar fotografías pendientes (${menuImages.pendingIds.length})` : `Generate pending photographs (${menuImages.pendingIds.length})`} icon="sparkles-outline" disabled={menuImages.requesting} onPress={menuImages.generatePending} />
+            ) : null}
+            {menuImages.requestError ? <Notice body={es ? "No se pudo solicitar la generación. Comprueba la conexión y vuelve a intentarlo." : "Could not request generation. Check your connection and try again."} tone="red" icon="warning-outline" /> : null}
+          </View>
+        ) : null}
+      </Card>
+      {notice ? <Notice body={notice} tone={noticeTone} icon={noticeTone === "red" ? "warning-outline" : "checkmark-circle-outline"} /> : null}
+      {orderedMeals.map((meal) => {
+        const photo = menuImages.images[meal.id] ?? {
+          status: "pending" as const,
+          uri: null,
+          bundled: hasBundled(meal.id),
+          errorCode: null,
+        };
+        const containMeat = vegMembers.length > 0 && mealHasMeat(meal.ingredients.map((i) => i.name));
+        return (
+          <DishCard
+            key={meal.id}
+            meal={meal}
+            language={state.language}
+            photo={photo}
+            scale={state.scale}
+            typeLabel={t(meal.mealType as CopyKey)}
+            minutesLabel={t("minutes")}
+            ingredientsTitle={t("ingredients")}
+            ingredientsText={meal.ingredients.map((item) => `${displayFoodName(state.language, item.name)}${state.scale > 1 ? ` ×${item.quantity * state.scale}` : ""}`).join(" · ")}
+            vegNote={containMeat ? (es ? "Contiene carne: sus ingredientes cárnicos no se agregarán a la lista." : "Contains meat: meat ingredients will not be added to the list.") : null}
+            addTitle={t("addIngredients")}
+            canRetryPhoto={menuImages.provider.ready && !menuImages.requesting}
+            onRetryPhoto={() => menuImages.retry(meal.id)}
+            onAdd={() => {
               const excludedMeat = vegMembers.length > 0 ? meal.ingredients.filter((i) => isMeatName(i.name)) : [];
               const usable = vegMembers.length > 0 ? meal.ingredients.filter((i) => !isMeatName(i.name)) : meal.ingredients;
               const result = addToList(usable.map((item) => ({ ...item, quantity: item.quantity * state.scale, source: "menu", sampleEstimate: SAMPLE_ESTIMATES[item.name] })));
@@ -215,10 +279,10 @@ export default function MenusScreen() {
                   : "";
                 setNotice(`${t("addedIngredients")}${meatNote}`);
               }
-            }} />
-          </View>
-        </Card>
-      ))}
+            }}
+          />
+        );
+      })}
       <Notice body={state.language === "es" ? "Las porciones son orientativas y se escalan como una ayuda visual." : "Portions are illustrative and scale as a visual planning aid."} tone="blue" icon="information-circle-outline" />
       <Pressable style={styles.viewList} onPress={() => router.push("/(tabs)/shopping")}><Text style={styles.viewListText}>{t("shoppingHeader")}</Text><Ionicons name="arrow-forward" size={16} color={C.green} /></Pressable>
     </Page>
@@ -228,24 +292,25 @@ export default function MenusScreen() {
 const styles = StyleSheet.create({
   scaleCard: { padding: 14, gap: 10, backgroundColor: C.glassStrong, borderColor: C.outline },
   scaleIntro: { flexDirection: "row", alignItems: "center", gap: 8 },
-  scaleTitle: { color: C.text, fontWeight: "600", fontSize: 13 },
+  scaleTitle: { color: C.text, fontWeight: "600", fontSize: 14 },
   scaleRow: { flexDirection: "row", gap: 8 },
-  mealCard: { padding: 0, overflow: "hidden", gap: 0, backgroundColor: C.glassStrong, borderColor: C.outline },
-  imageWrap: { height: 178, position: "relative", backgroundColor: C.surface2 },
-  mealImage: { width: "100%", height: "100%" },
-  illustration: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.surface2 },
-  illustrationEmoji: { fontSize: 48 },
-  illustrationLabel: { color: C.muted, fontSize: 10, marginTop: 4 },
-  timeBadge: { position: "absolute", bottom: 10, right: 10, backgroundColor: C.scrim, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 6, flexDirection: "row", alignItems: "center", gap: 5 },
-  timeText: { color: C.text, fontSize: 11, fontWeight: "600" },
-  mealContent: { padding: 15, gap: 9 },
-  mealType: { color: C.green, fontSize: 9, letterSpacing: 1.1, fontWeight: "700" },
-  vegNote: { color: C.green, fontSize: 11, fontWeight: "600", lineHeight: 16 },
+  photoStudio: { gap: 12 },
+  photoStudioHead: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  photoStudioIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: C.greenTintSoft, borderWidth: 1, borderColor: C.greenBorder },
+  photoStudioCopy: { flex: 1, gap: 5 },
+  photoStudioTitle: { color: C.text, fontSize: 16, lineHeight: 21, fontWeight: "700", letterSpacing: -0.2 },
+  photoStudioText: { color: C.textSecondary, fontSize: 13, lineHeight: 19 },
+  photoCounterRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
+  photoCounter: { color: C.textSecondary, fontSize: 13 },
+  photoCounterStrong: { color: C.green, fontWeight: "800" },
+  photoUsage: { color: C.muted, fontSize: 12 },
+  photoActions: { gap: 10 },
+  vegNote: { color: C.green, fontSize: 12, fontWeight: "600", lineHeight: 16 },
   mealTitle: { color: C.text, fontSize: 18, lineHeight: 23, fontWeight: "700", letterSpacing: -0.3 },
   mealDescription: { color: C.muted, fontSize: 12, lineHeight: 18 },
   ingredientsBlock: { backgroundColor: C.glassStrong, padding: 11, borderRadius: 13, gap: 5, marginTop: 2 },
-  ingredientsTitle: { color: C.text, fontSize: 11, fontWeight: "700" },
-  ingredientsText: { color: C.muted, fontSize: 11, lineHeight: 17 },
+  ingredientsTitle: { color: C.text, fontSize: 12, fontWeight: "700" },
+  ingredientsText: { color: C.muted, fontSize: 12, lineHeight: 17 },
   viewList: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 4 },
-  viewListText: { color: C.green, fontSize: 13, fontWeight: "700" },
+  viewListText: { color: C.green, fontSize: 14, fontWeight: "700" },
 });

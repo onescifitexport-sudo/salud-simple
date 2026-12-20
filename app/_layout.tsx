@@ -17,6 +17,7 @@ import {
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
 
 import { SaludProvider } from "@/components/salud/provider";
+import { AiConsentSync } from "@/components/salud/ai-consent-sync";
 import { trpc, createTRPCClient } from "@/lib/trpc";
 import { initManusRuntime, subscribeSafeAreaInsets } from "@/lib/_core/manus-runtime";
 import { C } from "@/components/salud/ui";
@@ -85,6 +86,7 @@ export default function RootLayout() {
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
         <QueryClientProvider client={queryClient}>
           <SaludProvider>
+            <AiConsentSync />
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.black } }}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="menus" />

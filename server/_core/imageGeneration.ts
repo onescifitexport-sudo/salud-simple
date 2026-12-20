@@ -20,8 +20,12 @@ import { ENV } from "./env";
 
 // Default model for generated sites. "MODEL_GPT_IMAGE_2" is the forge images.v1
 // enum for GPT Image 2 (id: gpt-image-2). If omitted, forge falls back to Gemini 2.5 Flash.
-const DEFAULT_IMAGE_MODEL = "MODEL_GPT_IMAGE_2";
-const DEFAULT_IMAGE_QUALITY = "medium";
+export const DEFAULT_IMAGE_MODEL = "MODEL_GPT_IMAGE_2";
+export const DEFAULT_IMAGE_QUALITY = "medium";
+
+// Prevents a stalled provider call from pinning a menu image job forever.
+const PROVIDER_TIMEOUT_MS = 120_000;
+const MODEL_PROBE_TIMEOUT_MS = 15_000;
 
 export type GenerateImageOptions = {
   prompt: string;
@@ -40,7 +44,15 @@ export type GenerateImageResponse = {
   url?: string;
 };
 
-export async function generateImage(options: GenerateImageOptions): Promise<GenerateImageResponse> {
+export type GeneratedImageAsset = {
+  buffer: Buffer;
+  mimeType: string;
+};
+
+/** Calls the image provider only. Returned bytes are not stored here. */
+export async function generateImageAsset(
+  options: GenerateImageOptions,
+): Promise<GeneratedImageAsset> {
   if (!ENV.forgeApiUrl) {
     throw new Error("BUILT_IN_FORGE_API_URL is not configured");
   }
@@ -48,10 +60,8 @@ export async function generateImage(options: GenerateImageOptions): Promise<Gene
     throw new Error("BUILT_IN_FORGE_API_KEY is not configured");
   }
 
-  // Build the full URL by appending the service path to the base URL
   const baseUrl = ENV.forgeApiUrl.endsWith("/") ? ENV.forgeApiUrl : `${ENV.forgeApiUrl}/`;
   const fullUrl = new URL("images.v1.ImageService/GenerateImage", baseUrl).toString();
-
   const model = options.model ?? DEFAULT_IMAGE_MODEL;
   const quality = options.quality ?? (model === DEFAULT_IMAGE_MODEL ? DEFAULT_IMAGE_QUALITY : undefined);
 
@@ -69,29 +79,32 @@ export async function generateImage(options: GenerateImageOptions): Promise<Gene
       model,
       ...(quality ? { quality } : {}),
     }),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
+    const detail = (await response.text().catch(() => "")).slice(0, 300);
     throw new Error(
       `Image generation request failed (${response.status} ${response.statusText})${detail ? `: ${detail}` : ""}`,
     );
   }
 
   const result = (await response.json()) as {
-    image: {
-      b64Json: string;
-      mimeType: string;
-    };
+    image?: { b64Json?: string; mimeType?: string };
   };
-  const base64Data = result.image.b64Json;
-  const buffer = Buffer.from(base64Data, "base64");
-
-  // Save to S3
-  const { url } = await storagePut(`generated/${Date.now()}.png`, buffer, result.image.mimeType);
+  const base64Data = result.image?.b64Json;
+  if (!base64Data) throw new Error("Image provider returned no image data");
   return {
-    url,
+    buffer: Buffer.from(base64Data, "base64"),
+    mimeType: result.image?.mimeType || "image/png",
   };
+}
+
+/** Legacy helper: generates and stores with a random key. */
+export async function generateImage(options: GenerateImageOptions): Promise<GenerateImageResponse> {
+  const asset = await generateImageAsset(options);
+  const { url } = await storagePut(`generated/${Date.now()}.png`, asset.buffer, asset.mimeType);
+  return { url };
 }
 
 export type ImageModelInfo = {
@@ -129,10 +142,11 @@ export async function listImageModels(): Promise<ListImageModelsResponse> {
       authorization: `Bearer ${ENV.forgeApiKey}`,
     },
     body: "{}",
+    signal: AbortSignal.timeout(MODEL_PROBE_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
+    const detail = (await response.text().catch(() => "")).slice(0, 300);
     throw new Error(
       `List image models failed (${response.status} ${response.statusText})${detail ? `: ${detail}` : ""}`,
     );

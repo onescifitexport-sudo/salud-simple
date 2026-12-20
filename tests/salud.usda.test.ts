@@ -66,7 +66,7 @@ describe("mergeRemoteProfiles", () => {
   const localUnavailable: NutrientProfile = {
     basis: "100g", servingSizeGrams: null, energyKcal: null, proteinG: null,
     carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null,
-    fiberG: null, sodiumMg: null, status: "unavailable", sourceName: null,
+    fiberG: null, sodiumMg: null, potassiumMg: null, magnesiumMg: null, calciumMg: null, status: "unavailable", sourceName: null,
     sourceId: null, sourceUrl: null, accessedAt: null, preparation: null, notes: "",
   };
 

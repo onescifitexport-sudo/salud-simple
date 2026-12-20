@@ -35,6 +35,7 @@ export function RemoteNutritionProfiles({
       profile={selectDisplayProfile(record)}
       profiles={record?.profiles ?? null}
       language={language}
+      foodId={food.id}
     />
   );
 }

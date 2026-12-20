@@ -66,15 +66,15 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { padding: 21, paddingTop: 22, borderRadius: 26, borderWidth: 1, borderColor: C.outline, backgroundColor: C.glass, gap: 11, overflow: "hidden", shadowColor: C.green, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.14, shadowRadius: 28, elevation: 4 }, heroOrb: { position: "absolute", right: -12, top: 8, width: 116, height: 116, borderRadius: 58, borderWidth: 1, borderColor: C.greenTint, backgroundColor: C.greenTint, alignItems: "center", justifyContent: "center" }, eyebrow: { color: C.green, fontSize: 10, fontWeight: "700", letterSpacing: 1.2 },
+  hero: { padding: 21, paddingTop: 22, borderRadius: 26, borderWidth: 1, borderColor: C.outline, backgroundColor: C.glass, gap: 11, overflow: "hidden", shadowColor: C.green, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.14, shadowRadius: 28, elevation: 4 }, heroOrb: { position: "absolute", right: -12, top: 8, width: 116, height: 116, borderRadius: 58, borderWidth: 1, borderColor: C.greenTint, backgroundColor: C.greenTint, alignItems: "center", justifyContent: "center" }, eyebrow: { color: C.green, fontSize: 12, fontWeight: "700", letterSpacing: 1.2 },
   title: { color: C.text, fontSize: 31, lineHeight: 37, letterSpacing: -0.8, fontWeight: "700", maxWidth: 330 },
   subtitle: { color: C.muted, fontSize: 14, lineHeight: 21 }, datePill: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, marginTop: 4, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 99, borderWidth: 1, borderColor: C.outline, backgroundColor: C.specularSoft },
   dateText: { color: C.muted, fontSize: 12, textTransform: "capitalize" }, checkinCard: { backgroundColor: C.glassStrong, borderColor: C.greenBorder, borderRadius: 23, shadowColor: C.green, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.09, shadowRadius: 20, elevation: 4 },
   cardHead: { flexDirection: "row", alignItems: "center", gap: 12 }, cardTitleWrap: { flex: 1, gap: 4 }, cardTitle: { color: C.text, fontSize: 15, fontWeight: "700", lineHeight: 20 }, cardSubtitle: { color: C.muted, fontSize: 12, lineHeight: 17 },
   sectionBlock: { gap: 10 }, wideAction: { minHeight: 78, borderWidth: 1, borderColor: C.outline, borderRadius: 19, paddingHorizontal: 13, paddingVertical: 11, backgroundColor: C.glass, flexDirection: "row", alignItems: "center", gap: 12 },
   actionIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" }, foodEmoji: { fontSize: 21 }, actionText: { flex: 1, gap: 4 },
-  actionTitle: { color: C.text, fontSize: 14, lineHeight: 19, fontWeight: "600" }, actionSubtitle: { color: C.muted, fontSize: 11, lineHeight: 16 }, familyCard: { padding: 14 },
+  actionTitle: { color: C.text, fontSize: 14, lineHeight: 19, fontWeight: "600" }, actionSubtitle: { color: C.muted, fontSize: 12, lineHeight: 16 }, familyCard: { padding: 14 },
   aiCard: { backgroundColor: C.glass, borderColor: C.blueBorder, borderWidth: 1, borderRadius: 18, minHeight: 68, flexDirection: "row", alignItems: "center", paddingHorizontal: 13, gap: 12 },
-  aiGlyph: { width: 38, height: 38, borderRadius: 13, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" }, aiTitle: { color: C.blue, fontSize: 13, fontWeight: "700" }, aiSubtitle: { color: C.muted, fontSize: 11, marginTop: 3 },
+  aiGlyph: { width: 38, height: 38, borderRadius: 13, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" }, aiTitle: { color: C.blue, fontSize: 14, fontWeight: "700" }, aiSubtitle: { color: C.muted, fontSize: 12, marginTop: 3 },
   footerNote: { color: C.muted, fontSize: 12, lineHeight: 19, textAlign: "center", paddingHorizontal: 18 },
 });

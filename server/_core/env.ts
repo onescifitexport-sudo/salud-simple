@@ -14,4 +14,9 @@ export const ENV = {
   // Server-only Gemini credentials (Google AI Studio). Never EXPO_PUBLIC_*.
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+  // Server-only: explicit opt-in before any paid menu photo generation.
+  menuImageGenerationEnabled: process.env.MENU_IMAGE_GENERATION_ENABLED === "true",
+  menuImageDailyLimit: process.env.MENU_IMAGE_DAILY_LIMIT ?? "24",
+  menuImageModel: process.env.MENU_IMAGE_MODEL ?? "MODEL_GPT_IMAGE_2",
+  menuImageQuality: process.env.MENU_IMAGE_QUALITY ?? "medium",
 };

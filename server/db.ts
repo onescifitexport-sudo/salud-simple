@@ -1,4 +1,4 @@
-import { desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { auditLogs, InsertUser, users, userSyncStates } from "../drizzle/schema";
 import { evaluateSyncSave } from "../lib/salud/sync-utils";
@@ -90,6 +90,11 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+function affectedRows(result: unknown): number {
+  const first = Array.isArray(result) ? result[0] : result;
+  return Number((first as { affectedRows?: number } | null | undefined)?.affectedRows ?? 0);
+}
+
 export type SyncSaveResult =
   | { status: "saved"; version: number }
   | { status: "conflict"; version: number }
@@ -107,9 +112,9 @@ export async function getUserSyncState(userId: number) {
 }
 
 /**
- * Optimistic-concurrency save: `baseVersion` must match the stored version
- * (0 means "I expect nothing stored yet"), otherwise another device saved in
- * the meantime and the caller must pull first instead of overwriting.
+ * Atomic optimistic-concurrency save. The version check and the write are a
+ * single conditional UPDATE / unique INSERT, so two devices that send the same
+ * baseVersion concurrently cannot both succeed: the loser gets a conflict.
  */
 export async function saveUserSyncState(
   userId: number,
@@ -119,22 +124,25 @@ export async function saveUserSyncState(
   const db = await getDb();
   if (!db) return { status: "unavailable" };
 
-  const current = await getUserSyncState(userId);
-  const evaluated = evaluateSyncSave(current?.version ?? null, baseVersion);
-  if (evaluated.decision === "conflict") {
-    return { status: "conflict", version: evaluated.version };
+  const nextVersion = baseVersion + 1;
+  if (baseVersion === 0) {
+    try {
+      await db.insert(userSyncStates).values({ userId, payload, version: nextVersion });
+      return { status: "saved", version: nextVersion };
+    } catch {
+      // Unique userId means another request created the row first.
+      const current = await getUserSyncState(userId);
+      return { status: "conflict", version: current?.version ?? 0 };
+    }
   }
 
-  const nextVersion = evaluated.version;
-  if (current) {
-    await db
-      .update(userSyncStates)
-      .set({ payload, version: nextVersion })
-      .where(eq(userSyncStates.userId, userId));
-  } else {
-    await db.insert(userSyncStates).values({ userId, payload, version: nextVersion });
-  }
-  return { status: "saved", version: nextVersion };
+  const result = await db
+    .update(userSyncStates)
+    .set({ payload, version: nextVersion })
+    .where(and(eq(userSyncStates.userId, userId), eq(userSyncStates.version, baseVersion)));
+  if (affectedRows(result) > 0) return { status: "saved", version: nextVersion };
+  const current = await getUserSyncState(userId);
+  return { status: "conflict", version: current?.version ?? 0 };
 }
 
 /**
@@ -163,6 +171,27 @@ export async function deleteUserSyncState(userId: number): Promise<boolean> {
   return true;
 }
 
+
+/** Erase the account and every server-side record linked to it. */
+export async function deleteUserAccount(userId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  await db.delete(userSyncStates).where(eq(userSyncStates.userId, userId));
+  await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
+  await db.delete(users).where(eq(users.id, userId));
+  return true;
+}
+
+/** Remove sync rows and audit rows whose user no longer exists (orphans). */
+export async function deleteOrphanedRecords(): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const userIds = db.select({ id: users.id }).from(users);
+  const sync = await db.delete(userSyncStates).where(sql`${userSyncStates.userId} NOT IN (${userIds})`);
+  const audit = await db.delete(auditLogs).where(sql`${auditLogs.userId} IS NOT NULL AND ${auditLogs.userId} NOT IN (${userIds})`);
+  return affectedRows(sync) + affectedRows(audit);
+}
+
 /** Best-effort audit write: never blocks or fails the audited action. */
 export async function appendAuditLog(userId: number | null, action: string, meta?: string) {
   try {
@@ -181,4 +210,17 @@ export async function listAuditLogs(limit: number) {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(auditLogs).orderBy(desc(auditLogs.id)).limit(limit);
+}
+
+/** Latest consent decision recorded for a user and purpose (existing audit table). */
+export async function getLatestAiConsent(userId: number, action: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(auditLogs)
+    .where(and(eq(auditLogs.userId, userId), eq(auditLogs.action, action)))
+    .orderBy(desc(auditLogs.id))
+    .limit(1);
+  return rows[0] ?? null;
 }

@@ -114,6 +114,6 @@ const styles = StyleSheet.create({
   helper: { color: C.muted, fontSize: 12, lineHeight: 18 },
   row: { gap: 6 },
   rowHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  action: { color: C.text, fontSize: 13, fontWeight: "700" },
-  meta: { color: C.muted, fontSize: 11, fontWeight: "600" },
+  action: { color: C.text, fontSize: 14, fontWeight: "700" },
+  meta: { color: C.muted, fontSize: 12, fontWeight: "600" },
 });

@@ -43,7 +43,7 @@ describe("Fase 20 central compatibility engine", () => {
       profile: {
         basis: "100g", servingSizeGrams: null, energyKcal: null, proteinG: null,
         carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null,
-        fiberG: null, sodiumMg: null, status: "unavailable", sourceName: null,
+        fiberG: null, sodiumMg: null, potassiumMg: null, magnesiumMg: null, calciumMg: null, status: "unavailable", sourceName: null,
         sourceId: null, sourceUrl: null, accessedAt: null, preparation: null, notes: "",
       },
       accessedAt: "2026-12-11",
@@ -85,7 +85,7 @@ describe("Fase 20 sources registry and traceability", () => {
       { id: "b", title: "Miso", titleEn: "Miso", category: "Otros", categoryEn: "Other", note: "", noteEn: "", status: "unavailable", emoji: "🥣" },
     ];
     const records: Record<string, FoodNutritionRecord> = {
-      a: { foodId: "a", profiles: [{ basis: "100g", servingSizeGrams: null, energyKcal: 114, proteinG: 9, carbohydratesG: 20, sugarsG: null, fatG: 0, saturatedFatG: null, fiberG: 8, sodiumMg: 6, status: "verified", sourceName: "USDA FoodData Central", sourceId: "172421", sourceUrl: "https://fdc.nal.usda.gov/", accessedAt: "2026-06-01", preparation: null, notes: "" }] },
+      a: { foodId: "a", profiles: [{ basis: "100g", servingSizeGrams: null, energyKcal: 114, proteinG: 9, carbohydratesG: 20, sugarsG: null, fatG: 0, saturatedFatG: null, fiberG: 8, sodiumMg: 6, potassiumMg: null, magnesiumMg: null, calciumMg: null, status: "verified", sourceName: "USDA FoodData Central", sourceId: "172421", sourceUrl: "https://fdc.nal.usda.gov/", accessedAt: "2026-06-01", preparation: null, notes: "" }] },
       b: { foodId: "b", profiles: [] },
     };
     const stats = catalogSourceStats(foods, records);

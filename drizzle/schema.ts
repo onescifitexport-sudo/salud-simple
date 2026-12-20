@@ -36,7 +36,10 @@ export type InsertUser = typeof users.$inferInsert;
  * other.
  */
 export const userSyncStates = mysqlTable("userSyncStates", {
-  userId: int("userId").notNull().unique(),
+  userId: int("userId")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
   payload: text("payload").notNull(),
   version: int("version").default(1).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -51,7 +54,9 @@ export type UserSyncState = typeof userSyncStates.$inferSelect;
  */
 export const auditLogs = mysqlTable("auditLogs", {
   id: int("id").autoincrement().primaryKey(),
-  userId: int("userId"),
+  // Nullable on purpose: anonymous events (for example account.erase) have no
+  // user link and must survive account deletion. Linked rows cascade with it.
+  userId: int("userId").references(() => users.id, { onDelete: "cascade" }),
   action: varchar("action", { length: 64 }).notNull(),
   meta: text("meta"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { findAllergyConflicts, partitionByAllergy, type BlockedItem } from "@/lib/salud/allergy-utils";
@@ -10,6 +9,7 @@ import { mergeGroceryItems, toggleGroceryItem } from "@/lib/salud/list-utils";
 import { markCheckInSaved, updateCheckInDraft } from "@/lib/salud/checkin-utils";
 import { isValidDateKey, normalizeMealLogEntries, normalizePantryItems, removeMealLogEntry, removePantryItem, upsertMealLogEntry, upsertPantryItem, type NewMealLogEntry } from "@/lib/salud/diary-utils";
 import { applyPantryCoverage } from "@/lib/salud/pantry-list";
+import { readLocalState, removeLocalState, writeLocalState } from "@/lib/salud/local-storage";
 import { entryFromCheckIn, normalizeWellbeingEntries, normalizeWellbeingGoals, removeWellbeingEntry, removeWellbeingGoal, upsertWellbeingEntry, upsertWellbeingGoal } from "@/lib/salud/wellbeing-utils";
 
 interface SaludContextValue {
@@ -88,7 +88,7 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
 
   useEffect(() => {
     let mounted = true;
-    AsyncStorage.getItem(STORAGE_KEY)
+    readLocalState(STORAGE_KEY)
       .then((stored) => {
         if (mounted && stored) {
           try {
@@ -107,7 +107,7 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
 
   useEffect(() => {
     if (!hydrated) return;
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
+    void writeLocalState(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
   }, [hydrated, state]);
 
   const setLanguage = useCallback((language: Language) => {
@@ -309,7 +309,7 @@ export function SaludProvider({ children }: React.PropsWithChildren) {
   }, []);
 
   const resetLocalData = useCallback(async () => {
-    await AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
+    await removeLocalState(STORAGE_KEY);
     setState(DEFAULT_STATE);
   }, []);
 

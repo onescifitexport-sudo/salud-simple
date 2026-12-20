@@ -42,7 +42,7 @@ function servingProfile(overrides: Partial<NutrientProfile> = {}): NutrientProfi
   return {
     basis: "serving", servingSizeGrams: 150, energyKcal: 100, proteinG: 10,
     carbohydratesG: 5, sugarsG: null, fatG: 3, saturatedFatG: null, fiberG: null,
-    sodiumMg: 40, status: "verified", sourceName: "USDA FoodData Central", sourceId: "1",
+    sodiumMg: 40, potassiumMg: null, magnesiumMg: null, calciumMg: null, status: "verified", sourceName: "USDA FoodData Central", sourceId: "1",
     sourceUrl: null, accessedAt: "2026-06-01", preparation: null, notes: "", ...overrides,
   };
 }

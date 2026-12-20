@@ -3,11 +3,13 @@ import {
   getSessionCookieOptions,
 } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { appendAuditLog, bumpUserSessionVersion, deleteUserSyncState, getUserSyncState, listAuditLogs, saveUserSyncState } from "./db";
+import { appendAuditLog, bumpUserSessionVersion, deleteOrphanedRecords, deleteUserAccount, deleteUserSyncState, getUserSyncState, listAuditLogs, saveUserSyncState } from "./db";
+import { parseSyncPayload } from "../lib/salud/sync-utils";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { searchUsdaProfiles } from "./_core/usda";
 import { searchPlaces } from "./_core/places";
 import { getServiceStatuses } from "./_core/diagnostics";
+import { menuImageService } from "./_core/menuImages";
 import { generateGeminiJson, getAiUsageStats, isGeminiConfigured, reserveGeminiRequest } from "./_core/gemini";
 import {
   sanitizeLabelAnalysis,
@@ -15,9 +17,12 @@ import {
   validateMenuSuggestions,
   validateShoppingSuggestions,
   labelVerdict,
+  minimizeAiMembers,
   type AiFamilyMember,
 } from "../lib/salud/ai-utils";
-import { allowRequest } from "./_core/ratelimit";
+import { allowRequest, allowRequests, type RateLimitCheck } from "./_core/ratelimit";
+import { recordAiConsent, requireAiConsent } from "./_core/aiConsent";
+import { AI_CONSENT_KEYS, AI_CONSENT_VERSION } from "../shared/ai-consents";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -30,17 +35,21 @@ function clientId(req: { ip?: string; socket?: { remoteAddress?: string } }): st
   return req.ip ?? req.socket?.remoteAddress ?? "unknown";
 }
 
-function enforceSearchLimit(req: Parameters<typeof clientId>[0], namespace: string): void {
-  if (!allowRequest(namespace, clientId(req), SEARCH_LIMIT_PER_MINUTE)) {
+async function enforceSearchLimit(req: Parameters<typeof clientId>[0], namespace: string): Promise<void> {
+  if (!(await allowRequest(namespace, clientId(req), SEARCH_LIMIT_PER_MINUTE))) {
     throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many lookups; slow down a moment." });
   }
 }
 
 const SYNC_LIMIT_PER_MINUTE = 60;
 
-/** Per-account limit for sync reads/writes: blunts sync loops and DB churn. */
-function enforceSyncLimit(userId: number) {
-  if (!allowRequest("sync", `user:${userId}`, SYNC_LIMIT_PER_MINUTE)) {
+/** Per-account and per-IP limit for sync reads/writes: blunts sync loops and DB churn. */
+async function enforceSyncLimit(ctx: { req: Parameters<typeof clientId>[0] }, userId: number): Promise<void> {
+  const checks: RateLimitCheck[] = [
+    { namespace: "sync:user", identifier: String(userId), limit: SYNC_LIMIT_PER_MINUTE },
+    { namespace: "sync:ip", identifier: clientId(ctx.req), limit: SYNC_LIMIT_PER_MINUTE },
+  ];
+  if (!(await allowRequests(checks))) {
     throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many sync operations; slow down a moment." });
   }
 }
@@ -62,10 +71,18 @@ const aiMemberInput = z.object({
   restrictions: z.array(z.string().max(40)).max(12).optional(),
 });
 
-/** Per-IP limit for AI generation endpoints (cost control). */
-function enforceAiLimit(ctx: { req: { ip?: string; socket?: { remoteAddress?: string } } }, namespace: string, limit: number) {
-  const id = ctx.req.ip ?? ctx.req.socket?.remoteAddress ?? "unknown";
-  if (!allowRequest(namespace, id, limit)) {
+/** Per-user and per-IP limit for AI generation endpoints (cost control). */
+async function enforceAiLimit(
+  ctx: { req: { ip?: string; socket?: { remoteAddress?: string } } },
+  userId: number,
+  namespace: string,
+  limit: number,
+): Promise<void> {
+  const checks: RateLimitCheck[] = [
+    { namespace: `${namespace}:user`, identifier: String(userId), limit },
+    { namespace: `${namespace}:ip`, identifier: clientId(ctx.req), limit },
+  ];
+  if (!(await allowRequests(checks))) {
     throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many AI requests; slow down a moment." });
   }
 }
@@ -98,8 +115,8 @@ export const appRouter = router({
     // the client. Returns no profiles (available:false) when unconfigured.
     searchUsda: publicProcedure
       .input(z.object({ query: z.string().trim().min(1).max(100) }))
-      .query(({ input, ctx }) => {
-        enforceSearchLimit(ctx.req, "usda");
+      .query(async ({ input, ctx }) => {
+        await enforceSearchLimit(ctx.req, "usda");
         return searchUsdaProfiles(input.query);
       }),
   }),
@@ -122,19 +139,20 @@ export const appRouter = router({
             .optional(),
         }),
       )
-      .query(({ input, ctx }) => {
-        enforceSearchLimit(ctx.req, "places");
+      .query(async ({ input, ctx }) => {
+        await enforceSearchLimit(ctx.req, "places");
         return searchPlaces({ query: input.query, languageCode: input.languageCode, bias: input.bias ?? null });
       }),
   }),
 
 
-  // AI features (Gemini, server-only). Every procedure requires the caller to
-  // assert the matching per-purpose consent (`consentGranted: true`); the
-  // client only sends it when that consent is on in the profile (all five
-  // default off). No family data is accepted or forwarded without it, model
-  // output is re-validated server-side (catalog + allergy/vegetarian guards),
-  // and the model is never asked for numeric nutrition values.
+  // AI features (Gemini, server-only). Every generation procedure requires an
+  // authenticated account AND a matching consent recorded on the server
+  // (latest decision for this user and purpose, current version, < 1 year).
+  // The client's `consentGranted: true` flag is kept for wire compatibility
+  // but never trusted on its own. No family data is forwarded without it,
+  // model output is re-validated server-side (catalog + allergy/vegetarian
+  // guards), and the model is never asked for numeric nutrition values.
   ai: router({
     status: publicProcedure.query(() => ({
       available: isGeminiConfigured(),
@@ -143,7 +161,33 @@ export const appRouter = router({
       usage: getAiUsageStats(),
     })),
 
-    assistantChat: publicProcedure
+    // Records this account's consent decision in the existing audit trail.
+    // Called only by the signed-in client when the user changes a toggle.
+    setConsents: protectedProcedure
+      .input(
+        z.object({
+          version: z.literal(AI_CONSENT_VERSION),
+          consents: z.object({
+            assistant: z.boolean().optional(),
+            labelReading: z.boolean().optional(),
+            menuSuggestions: z.boolean().optional(),
+            shoppingOptimization: z.boolean().optional(),
+            wellbeingAnalysis: z.boolean().optional(),
+          }).strict(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        let recorded = 0;
+        for (const key of AI_CONSENT_KEYS) {
+          const granted = input.consents[key];
+          if (granted === undefined) continue;
+          await recordAiConsent(ctx.user.id, key, granted);
+          recorded += 1;
+        }
+        return { recorded };
+      }),
+
+    assistantChat: protectedProcedure
       .input(
         z.object({
           message: z.string().min(1).max(1_000),
@@ -153,7 +197,12 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimit(ctx, "ai-assistant", 10);
+        await requireAiConsent(ctx.user.id, "assistant");
+        await enforceAiLimit(ctx, ctx.user.id, "ai-assistant", 10);
+        const safeSummary = input.familySummary
+          ?.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[correo omitido]")
+          .replace(/\+?\d[\d\s-]{7,}\d/g, "[teléfono omitido]")
+          .slice(0, 300);
         const quota = reserveGeminiRequest();
         if (quota !== "ok") return { available: false as const, reply: null as string | null };
         try {
@@ -161,7 +210,7 @@ export const appRouter = router({
             system: AI_SYSTEM,
             prompt: [
               `The user speaks ${input.language === "es" ? "Spanish" : "English"}.`,
-              input.familySummary ? `Household context the user chose to share: ${input.familySummary}` : "No household context was shared.",
+              safeSummary ? `Household constraints the user chose to share: ${safeSummary}` : "No household context was shared.",
               "Never state nutrition numbers, calories, prices or medical advice. Never declare a food safe regarding allergies. Keep the reply under 120 words.",
               `User message: ${input.message}`,
               'Reply with JSON: {"reply": string}',
@@ -176,7 +225,7 @@ export const appRouter = router({
         }
       }),
 
-    suggestMenus: publicProcedure
+    suggestMenus: protectedProcedure
       .input(
         z.object({
           language: z.enum(["es", "en"]),
@@ -191,14 +240,16 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimit(ctx, "ai-menus", 6);
+        await requireAiConsent(ctx.user.id, "menuSuggestions");
+        await enforceAiLimit(ctx, ctx.user.id, "ai-menus", 6);
+        const safeMembers = minimizeAiMembers(input.members);
         const quota = reserveGeminiRequest();
         if (quota !== "ok") return { available: false as const, suggestions: [], excludedNames: [] as string[] };
         try {
           const raw = await generateGeminiJson({
             system: AI_SYSTEM,
             prompt: [
-              `Language: ${input.language}. Household: ${JSON.stringify(input.members)}.`,
+              `Language: ${input.language}. Household constraints: ${JSON.stringify(safeMembers)}.`,
               "Allergies and vegetarian restrictions are hard constraints: never suggest a meal containing them.",
               "USDA-verified figures have priority over anything you generate: never state nutrient numbers, never substitute a verified value with an estimate.",
               "For substitutions, propose only foods that exist in this catalog and pass the same allergy/vegetarian/restriction constraints; if none qualifies, say so instead of inventing one.",
@@ -214,7 +265,7 @@ export const appRouter = router({
             maxOutputTokens: 768,
           });
           await appendAuditLog(ctx.user?.id ?? null, "ai.menus");
-          const members: AiFamilyMember[] = input.members;
+          const members: AiFamilyMember[] = safeMembers;
           const validated = validateMenuSuggestions((raw as { suggestions?: unknown })?.suggestions, input.catalog, members);
           return { available: true as const, ...validated };
         } catch {
@@ -222,7 +273,7 @@ export const appRouter = router({
         }
       }),
 
-    shoppingSuggestions: publicProcedure
+    shoppingSuggestions: protectedProcedure
       .input(
         z.object({
           language: z.enum(["es", "en"]),
@@ -237,14 +288,16 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimit(ctx, "ai-shopping", 6);
+        await requireAiConsent(ctx.user.id, "shoppingOptimization");
+        await enforceAiLimit(ctx, ctx.user.id, "ai-shopping", 6);
+        const safeMembers = minimizeAiMembers(input.members);
         const quota = reserveGeminiRequest();
         if (quota !== "ok") return { available: false as const, suggestions: [], excludedNames: [] as string[] };
         try {
           const raw = await generateGeminiJson({
             system: AI_SYSTEM,
             prompt: [
-              `Language: ${input.language}. Household: ${JSON.stringify(input.members)}.`,
+              `Language: ${input.language}. Household constraints: ${JSON.stringify(safeMembers)}.`,
               "Allergies are hard constraints. Never invent products, prices or nutrition values.",
               "Recommend up to 5 foods from this catalog that are NOT already on the shopping list:",
               JSON.stringify(input.catalog),
@@ -259,14 +312,14 @@ export const appRouter = router({
             maxOutputTokens: 768,
           });
           await appendAuditLog(ctx.user?.id ?? null, "ai.shopping");
-          const validated = validateShoppingSuggestions((raw as { suggestions?: unknown })?.suggestions, input.catalog, input.members);
+          const validated = validateShoppingSuggestions((raw as { suggestions?: unknown })?.suggestions, input.catalog, safeMembers);
           return { available: true as const, ...validated };
         } catch {
           return { available: false as const, suggestions: [], excludedNames: [] as string[] };
         }
       }),
 
-    analyzeLabel: publicProcedure
+    analyzeLabel: protectedProcedure
       .input(
         z.object({
           language: z.enum(["es", "en"]),
@@ -279,7 +332,9 @@ export const appRouter = router({
         .refine((value) => Boolean(value.text || value.imageBase64), { message: "text or image required" }),
       )
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimit(ctx, "ai-label", 6);
+        await requireAiConsent(ctx.user.id, "labelReading");
+        await enforceAiLimit(ctx, ctx.user.id, "ai-label", 6);
+        const safeMembers = minimizeAiMembers(input.members);
         const quota = reserveGeminiRequest();
         if (quota !== "ok") return { available: false as const, analysis: null, verdict: "unknown" as const, conflicts: [] };
         try {
@@ -310,7 +365,7 @@ export const appRouter = router({
           const { verdict, conflicts } = labelVerdict(
             analysis.declaredAllergens,
             analysis.ingredientsText.length > 0,
-            input.members,
+            safeMembers,
           );
           return { available: true as const, analysis, verdict, conflicts };
         } catch {
@@ -325,6 +380,27 @@ export const appRouter = router({
     status: publicProcedure.query(() => getServiceStatuses()),
   }),
 
+  // One owned food photo per dish. The query only reads in-memory/storage
+  // state; the mutation queues background jobs and returns immediately, so a
+  // menu query never waits for image generation. Provider credentials and
+  // prompts stay server-side.
+  menuImages: router({
+    status: protectedProcedure.query(() => menuImageService.snapshot()),
+    generate: protectedProcedure
+      .input(z.object({ mealIds: z.array(z.string().min(1).max(60)).min(1).max(14) }))
+      .mutation(async ({ ctx, input }) => {
+        const allowed = await allowRequest("menu-images", clientId(ctx.req), 20);
+        if (!allowed) {
+          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many image requests; slow down a moment." });
+        }
+        const result = await menuImageService.request(input.mealIds);
+        if (result.accepted.length > 0) {
+          await appendAuditLog(ctx.user.id, "menu.image.request", JSON.stringify({ accepted: result.accepted.length }));
+        }
+        return result;
+      }),
+  }),
+
   // Opt-in cross-device sync of the user's own Salud Simple state. Only
   // reachable with an authenticated session, and the client only calls it
   // after the user explicitly enables sync — local data is never uploaded
@@ -332,7 +408,7 @@ export const appRouter = router({
   // newer copy without the user pulling it first.
   sync: router({
     state: protectedProcedure.query(async ({ ctx }) => {
-      enforceSyncLimit(ctx.user.id);
+      await enforceSyncLimit(ctx, ctx.user.id);
       const row = await getUserSyncState(ctx.user.id);
       if (!row) {
         return { available: true, exists: false, version: 0, payload: null as string | null, updatedAt: null as string | null };
@@ -353,7 +429,10 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        enforceSyncLimit(ctx.user.id);
+        await enforceSyncLimit(ctx, ctx.user.id);
+        if (parseSyncPayload(input.payload) === null) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid sync payload" });
+        }
         const result = await saveUserSyncState(ctx.user.id, input.payload, input.baseVersion);
         if (result.status === "saved") {
           await appendAuditLog(ctx.user.id, "sync.save", JSON.stringify({ version: result.version }));
@@ -366,7 +445,7 @@ export const appRouter = router({
       }),
     // Privacy: export the caller's own server copy as portable JSON.
     exportData: protectedProcedure.query(async ({ ctx }) => {
-      enforceSyncLimit(ctx.user.id);
+      await enforceSyncLimit(ctx, ctx.user.id);
       const row = await getUserSyncState(ctx.user.id);
       if (!row) return { available: true, exists: false, version: 0, payload: null as string | null, updatedAt: null as string | null };
       return { available: true, exists: true, version: row.version, payload: row.payload, updatedAt: row.updatedAt.toISOString() };
@@ -375,11 +454,39 @@ export const appRouter = router({
     // Privacy: erase the caller's server copy. Local data stays untouched;
     // the audit row is anonymized (no user link) after erasure.
     erase: protectedProcedure.mutation(async ({ ctx }) => {
-      enforceSyncLimit(ctx.user.id);
+      await enforceSyncLimit(ctx, ctx.user.id);
       const erased = await deleteUserSyncState(ctx.user.id);
       await appendAuditLog(null, "sync.erase", JSON.stringify({ erased }));
       return { erased };
     }),
+  }),
+
+
+  // P2/P5: purpose-specific consents (OFF lookup transparency, privacy policy
+  // version) and full server-side account erasure requested by the user.
+  privacy: router({
+    recordConsent: protectedProcedure
+      .input(z.object({
+        purpose: z.enum(["offLookup", "privacyPolicy"]),
+        version: z.number().int().min(1).max(1000),
+        granted: z.boolean(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await appendAuditLog(ctx.user.id, `privacy.consent.${input.purpose}`, JSON.stringify({ granted: input.granted, version: input.version }));
+        return { recorded: true, purpose: input.purpose, version: input.version };
+      }),
+  }),
+
+  account: router({
+    delete: protectedProcedure
+      .input(z.object({ confirmation: z.literal("ELIMINAR") }))
+      .mutation(async ({ ctx }) => {
+        const userId = ctx.user.id;
+        const [erasedSync, erasedAccount] = [await deleteUserSyncState(userId), await deleteUserAccount(userId)];
+        await deleteOrphanedRecords();
+        await appendAuditLog(null, "account.erase", JSON.stringify({ erasedSync, erasedAccount }));
+        return { erased: erasedAccount };
+      }),
   }),
 
   // Role-gated administration: currently the security audit trail. The
@@ -388,6 +495,7 @@ export const appRouter = router({
     auditLogs: adminProcedure
       .input(z.object({ limit: z.number().int().min(1).max(100).default(50) }))
       .query(async ({ input }) => {
+        await deleteOrphanedRecords();
         const rows = await listAuditLogs(input.limit);
         return rows.map((row) => ({
           id: row.id,

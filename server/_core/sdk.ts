@@ -1,4 +1,4 @@
-import { AXIOS_TIMEOUT_MS, ONE_YEAR_MS } from "../../shared/const.js";
+import { AXIOS_TIMEOUT_MS, SESSION_MS } from "../../shared/const.js";
 import { ForbiddenError } from "../../shared/_core/errors.js";
 import axios, { type AxiosInstance } from "axios";
 import type { Request } from "express";
@@ -163,8 +163,11 @@ class SDKServer {
     options: { expiresInMs?: number } = {},
   ): Promise<string> {
     const issuedAt = Date.now();
-    const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
-    const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1000);
+    // Hard policy: no session token may outlive SESSION_MS (30 days), even if
+    // a caller asks for a longer lifetime.
+    const expiresInMs = Math.min(options.expiresInMs ?? SESSION_MS, SESSION_MS);
+    const issuedAtSeconds = Math.floor(issuedAt / 1000);
+    const expirationSeconds = issuedAtSeconds + Math.floor(expiresInMs / 1000);
     const secretKey = this.getSessionSecret();
 
     return new SignJWT({
@@ -174,13 +177,14 @@ class SDKServer {
       ...(typeof payload.sv === "number" ? { sv: payload.sv } : {}),
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+      .setIssuedAt(issuedAtSeconds)
       .setExpirationTime(expirationSeconds)
       .sign(secretKey);
   }
 
   async verifySession(
     cookieValue: string | undefined | null,
-  ): Promise<{ openId: string; appId: string; name: string; sv?: number } | null> {
+  ): Promise<{ openId: string; appId: string; name: string; sv?: number; exp?: number } | null> {
     if (!cookieValue) {
       console.warn("[Auth] Missing session cookie");
       return null;

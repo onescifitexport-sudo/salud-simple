@@ -8,6 +8,7 @@ import { RemoteNutritionProfiles } from "@/components/salud/remote-nutrition";
 import { useSalud } from "@/components/salud/provider";
 import { describeAllergyConflicts, findAllergyConflicts } from "@/lib/salud/allergy-utils";
 import { FOODS } from "@/lib/salud/data";
+import { AMINO_ACIDS, FOOD_AMINO_ACID_PROFILES, REFERENCE_PATTERNS, profilePerGramProtein, totalEssentialAminoAcids } from "@/lib/salud/protein-profile";
 
 type Slot = 0 | 1 | 2;
 
@@ -104,15 +105,56 @@ export default function ComparisonScreen() {
         ) : null)}
       </View>
 
-      <SectionTitle title={english ? "3 · What can be compared now?" : "3 · ¿Qué podemos comparar hoy?"} />
+      <SectionTitle title={english ? "3 · Amino acid profile (mg/g protein)" : "3 · Perfil de aminoácidos (mg/g de proteína)"} />
+      <Card style={styles.foodCard}>
+        <Text style={styles.note}>
+          {english
+            ? "Only foods with a sourced USDA SR Legacy profile are shown; others stay N/D. Values are mg per gram of protein from that profile. Limiting amino acid, PDCAAS and DIAAS stay N/D without a verified reference pattern and digestibility."
+            : "Solo se muestran alimentos con perfil USDA SR Legacy con fuente; los demás quedan N/D. Valores en mg por gramo de proteína de ese perfil. Aminoácido limitante, PDCAAS y DIAAS quedan N/D sin patrón de referencia verificado y digestibilidad."}
+        </Text>
+        <View style={styles.aminoHead}>
+          <Text style={[styles.aminoCell, styles.aminoLabel, styles.aminoHeadText]}>{english ? "AMINO ACID" : "AMINOÁCIDO"}</Text>
+          {foods.map((food, index) => (
+            <Text key={index} style={[styles.aminoCell, styles.aminoHeadText]}>{labels[index]} · {food ? (english ? food.titleEn : food.title) : "—"}</Text>
+          ))}
+        </View>
+        {(["protein", "essentials"] as const).map((kind) => (
+          <View key={kind} style={styles.aminoRow}>
+            <Text style={[styles.aminoCell, styles.aminoLabel]}>{kind === "protein" ? (english ? "Protein (g/100 g, profile)" : "Proteína (g/100 g, perfil)") : (english ? "Essential total (mg/100 g)" : "Esenciales totales (mg/100 g)")}</Text>
+            {foods.map((food, index) => {
+              const profile = food ? FOOD_AMINO_ACID_PROFILES[food.id] ?? null : null;
+              const value = kind === "protein" ? profile?.proteinG ?? null : totalEssentialAminoAcids(profile);
+              return <Text key={index} style={[styles.aminoCell, value === null && styles.aminoMissing]}>{value === null ? "N/D" : value}</Text>;
+            })}
+          </View>
+        ))}
+        {AMINO_ACIDS.map((meta) => {
+          const values = foods.map((food) => (food ? profilePerGramProtein(FOOD_AMINO_ACID_PROFILES[food.id] ?? null)[meta.id] ?? null : null));
+          if (values.every((value) => value === null)) return null;
+          return (
+            <View key={meta.id} style={styles.aminoRow}>
+              <Text style={[styles.aminoCell, styles.aminoLabel]}>{english ? meta.en : meta.es}</Text>
+              {values.map((value, index) => (
+                <Text key={index} style={[styles.aminoCell, value === null && styles.aminoMissing]}>{value === null ? "N/D" : `${value} mg/g`}</Text>
+              ))}
+            </View>
+          );
+        })}
+        <Text style={styles.note}>
+          {english ? "Limiting amino acid / DIAAS / PDCAAS: N/D · Verified reference patterns loaded: " : "Aminoácido limitante / DIAAS / PDCAAS: N/D · Patrones de referencia verificados cargados: "}
+          {REFERENCE_PATTERNS.length}
+        </Text>
+      </Card>
+
+      <SectionTitle title={english ? "4 · What can be compared now?" : "4 · ¿Qué podemos comparar hoy?"} />
       <Notice
         tone="yellow"
         icon="analytics-outline"
         body={english
-          ? "This repository currently stores food names, categories, notes, and data-status labels only. It does not contain verified per-food nutrient values, serving sizes, or current prices for this comparison. Numeric rankings and protein-per-cost calculations are therefore intentionally disabled."
-          : "El catálogo actual guarda nombres, categorías, notas y etiquetas de estado de datos. Todavía no contiene valores nutricionales verificados por alimento, tamaños de porción ni precios vigentes para esta comparación. Por eso no se muestran rankings numéricos ni cálculos de proteína por costo."}
+          ? "Only values with a cited source already stored in the app are shown; any other nutrient stays N/D. Serving sizes, current store prices, numeric rankings and protein-per-cost calculations are not available and stay disabled."
+          : "Solo se muestran valores con fuente citada ya guardados en la app; cualquier otro nutriente queda N/D. No hay tamaños de porción, precios vigentes en tienda, rankings numéricos ni cálculos de proteína por costo: permanecen desactivados."}
       />
-      <SectionTitle title={english ? "4 · Household safety" : "4 · Seguridad familiar"} />
+      <SectionTitle title={english ? "5 · Household safety" : "5 · Seguridad familiar"} />
       <Notice
         tone="red"
         icon="shield-checkmark-outline"
@@ -133,8 +175,8 @@ export default function ComparisonScreen() {
 const styles = StyleSheet.create({
   selectorCard: { padding: 13, gap: 9, backgroundColor: C.glassStrong, borderColor: C.outline },
   slotHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  slotLabel: { color: C.green, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
-  slotHint: { color: C.muted, fontSize: 10 },
+  slotLabel: { color: C.green, fontSize: 12, fontWeight: "800", letterSpacing: 0.8 },
+  slotHint: { color: C.muted, fontSize: 12 },
   selector: { gap: 7, paddingRight: 8 },
   choice: { minHeight: Touch.min, paddingHorizontal: 10 },
   comparisonGrid: { gap: 10 },
@@ -144,10 +186,16 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 22 },
   letter: { color: C.green, fontSize: 12, fontWeight: "800" },
   foodName: { color: C.text, fontSize: 14, fontWeight: "700" },
-  foodCategory: { color: C.muted, fontSize: 10 },
+  foodCategory: { color: C.muted, fontSize: 12 },
   note: { color: C.muted, fontSize: 12, lineHeight: 18 },
-  allergyAlert: { color: C.red, fontSize: 11, fontWeight: "700" },
+  allergyAlert: { color: C.red, fontSize: 12, fontWeight: "700" },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 3 },
-  statusText: { color: C.muted, fontSize: 10, fontWeight: "600" },
+  statusText: { color: C.muted, fontSize: 12, fontWeight: "600" },
   conclusionTitle: { color: C.text, fontSize: 14, fontWeight: "700" },
+  aminoHead: { flexDirection: "row", gap: 6, borderBottomWidth: 1, borderBottomColor: C.outline, paddingBottom: 6 },
+  aminoRow: { flexDirection: "row", gap: 6, borderBottomWidth: 1, borderBottomColor: C.outline, paddingVertical: 4 },
+  aminoCell: { flex: 1, color: C.text, fontSize: 12, lineHeight: 14 },
+  aminoLabel: { color: C.textSecondary, fontWeight: "600" },
+  aminoHeadText: { color: C.green, fontWeight: "800" },
+  aminoMissing: { color: C.muted },
 });

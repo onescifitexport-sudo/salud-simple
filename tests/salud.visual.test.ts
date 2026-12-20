@@ -101,7 +101,7 @@ describe("Fase 21.1 — tokens visuales Obsidian Glass + Lime Neon", () => {
 
 describe("Fase 21.1 — trazabilidad del origen por nutriente", () => {
   const base = {
-    foodId: "f1", basis: "100g" as const, servingSizeGrams: null, energyKcal: 120, proteinG: null, carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null, fiberG: null, sodiumMg: null,
+    foodId: "f1", basis: "100g" as const, servingSizeGrams: null, energyKcal: 120, proteinG: null, carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null, fiberG: null, sodiumMg: null, potassiumMg: null, magnesiumMg: null, calciumMg: null,
     sourceName: null, sourceId: null, sourceUrl: null, accessedAt: null, preparation: "", notes: "",
   };
   it("distingue oficial, etiqueta comercial, usuario, conversión estimada y no disponible", () => {

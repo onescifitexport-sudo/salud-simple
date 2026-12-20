@@ -1,4 +1,5 @@
 import type { FoodCard, FoodNutritionRecord, NutrientProfile } from "./data";
+import type { NutrientField } from "./nutrition";
 
 /**
  * Fase 20 — international food-source registry + nutrient traceability.
@@ -98,7 +99,42 @@ export type NutrientOrigin =
 
 export type { NutrientOrigin as NutrientOriginType };
 
-const NUTRIENT_FIELDS = ["energyKcal", "proteinG", "carbohydratesG", "sugarsG", "fatG", "saturatedFatG", "fiberG", "sodiumMg"] as const;
+/** Fase 21.3.1: how a single nutrient value was obtained. */
+export type NutrientEvidenceMethod =
+  | "measured"
+  | "derived"
+  | "converted"
+  | "transcribed"
+  | "estimated"
+  | "user-entered";
+
+export type NutrientEvidenceStatus = "verified" | "estimated" | "unavailable";
+
+/** Fase 21.3.1: individual traceability for one nutrient value. Optional per
+ *  nutrient; a field without evidence inherits the profile-level source. */
+export interface NutrientEvidence {
+  /** FoodSource.id (usda-fdc, open-food-facts, user…). */
+  sourceId: string;
+  /** Original record identifier (fdcId, barcode). */
+  recordId?: string | null;
+  /** Nutrient id/code in that source (e.g. USDA 1092). */
+  nutrientCode?: string | null;
+  sourceName?: string | null;
+  origin: NutrientOrigin;
+  method: NutrientEvidenceMethod;
+  /** ISO date the value was consulted. */
+  accessedAt?: string | null;
+  sourceUpdatedAt?: string | null;
+  status: NutrientEvidenceStatus;
+  note?: string | null;
+}
+
+export const NUTRIENT_FIELD_KEYS = [
+  "energyKcal", "proteinG", "carbohydratesG", "sugarsG", "fatG", "saturatedFatG",
+  "fiberG", "sodiumMg", "potassiumMg", "magnesiumMg", "calciumMg",
+] as const satisfies readonly NutrientField[];
+
+const NUTRIENT_FIELDS = NUTRIENT_FIELD_KEYS;
 
 export function profileHasAnyValue(profile: NutrientProfile | null | undefined): boolean {
   if (!profile) return false;

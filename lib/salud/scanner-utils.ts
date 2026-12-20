@@ -66,6 +66,12 @@ function cleanTag(tag: string): string {
 export function offProductToScanned(raw: OffProduct, barcode: string, accessedAt: string): ScannedProduct {
   const n = raw.nutriments ?? {};
   const sodiumG = num(n["sodium_100g"]);
+  // Minerals: OFF declares them in nutriments (g per 100 g) only when the
+  // label carries them. Absent stays null; never estimated from protein or ash.
+  const mineralMg = (key: string): number | null => {
+    const value = num(n[key]);
+    return value === null ? null : Math.round(value * 1000 * 10) / 10;
+  };
   const kcal = num(n["energy-kcal_100g"]) ?? (() => {
     const kj = num(n["energy_100g"]);
     return kj === null ? null : Math.round((kj / 4.184) * 10) / 10;
@@ -82,6 +88,9 @@ export function offProductToScanned(raw: OffProduct, barcode: string, accessedAt
     saturatedFatG: num(n["saturated-fat_100g"]),
     fiberG: num(n["fiber_100g"]),
     sodiumMg: sodiumG === null ? null : Math.round(sodiumG * 1000 * 10) / 10,
+    potassiumMg: mineralMg("potassium_100g"),
+    magnesiumMg: mineralMg("magnesium_100g"),
+    calciumMg: mineralMg("calcium_100g"),
     // Crowd-sourced label data: explicitly estimated, never presented verified.
     status: "estimated",
     sourceName: "Open Food Facts",

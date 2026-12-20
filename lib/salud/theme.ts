@@ -75,13 +75,19 @@ export const CrystalBlur = {
   /** Web: desenfoque real de fondo (react-native-web reenvía backdropFilter). */
   web: "blur(22px) saturate(150%)",
   webSubtle: "blur(14px) saturate(135%)",
+  /** Apple Liquid Glass: cristal más profundo para superficies elevadas. */
+  webDeep: "blur(34px) saturate(170%)",
 } as const;
 
-/** Sombras suaves + reflejo superior (Apple Crystal over Obsidian). */
+/** Sombras suaves + reflejo superior (Apple Liquid Glass over Obsidian). */
 export const CrystalShadow = {
   card: "0 18px 44px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14)",
   raised: "0 24px 60px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.18)",
   limeGlow: "0 0 0 1px rgba(204, 255, 0, 0.18), 0 10px 30px rgba(204, 255, 0, 0.10)",
+  /** Borde luminoso + profundidad multicapa para tarjetas de plato. */
+  liquidCard: "0 28px 70px rgba(0, 0, 0, 0.52), 0 6px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.05)",
+  liquidPhoto: "0 16px 36px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.2)",
+  limeSoft: "0 0 0 1px rgba(204, 255, 0, 0.16), 0 14px 40px rgba(204, 255, 0, 0.12)",
 } as const;
 
 /** Tintes semánticos de estado (siempre acompañados de icono/etiqueta, nunca sólo color). */

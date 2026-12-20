@@ -68,6 +68,16 @@ const themeColors = {
   redTint: pair("rgba(255, 92, 82, 0.10)"),
   redBorder: pair("rgba(255, 92, 82, 0.34)"),
 
+  // Apple Liquid Glass — capas, reflejos y ambiente (FASE 22.4)
+  glassEdge: pair("rgba(255, 255, 255, 0.22)"),
+  glassSheen: pair("rgba(255, 255, 255, 0.055)"),
+  glassSheenStrong: pair("rgba(255, 255, 255, 0.11)"),
+  liquidLime: pair("rgba(204, 255, 0, 0.16)"),
+  liquidAqua: pair("rgba(111, 216, 255, 0.12)"),
+  liquidViolet: pair("rgba(150, 132, 255, 0.10)"),
+  photoScrim: pair("rgba(5, 6, 8, 0.82)"),
+  photoScrimSoft: pair("rgba(5, 6, 8, 0.30)"),
+
   // Texto
   text: pair("#FFFFFF"),
   onAccent: pair("#0A1200"),

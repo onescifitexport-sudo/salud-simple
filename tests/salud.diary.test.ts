@@ -16,7 +16,7 @@ import {
 const profile: NutrientProfile = {
   basis: "100g", servingSizeGrams: null,
   energyKcal: 114, proteinG: 9.02, carbohydratesG: 19.5, sugarsG: null,
-  fatG: 2, saturatedFatG: null, fiberG: 3, sodiumMg: 238,
+  fatG: 2, saturatedFatG: null, fiberG: 3, sodiumMg: 238, potassiumMg: null, magnesiumMg: null, calciumMg: null,
   status: "verified", sourceName: "USDA FoodData Central", sourceId: "175254",
   sourceUrl: null, accessedAt: "2026-01-01", preparation: null, notes: "test fixture",
 };

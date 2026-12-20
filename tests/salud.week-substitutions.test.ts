@@ -16,7 +16,7 @@ function meal(id: string, mealType: string, ingredients: string[]): Meal {
   return { id, title: id, titleEn: id, mealType, minutes: 10, description: "", descriptionEn: "", imageEmoji: "x", ingredients: ingredients.map((name) => ({ name, category: "proteins" as const, quantity: 1 })) };
 }
 function profile(energyKcal: number, proteinG: number): NutrientProfile {
-  return { basis: "serving", servingSizeGrams: 150, energyKcal, proteinG, carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null, fiberG: null, sodiumMg: null, status: "verified", sourceName: "USDA FoodData Central", sourceId: "1", sourceUrl: null, accessedAt: "2026-06-01", preparation: null, notes: "" };
+  return { basis: "serving", servingSizeGrams: 150, energyKcal, proteinG, carbohydratesG: null, sugarsG: null, fatG: null, saturatedFatG: null, fiberG: null, sodiumMg: null, potassiumMg: null, magnesiumMg: null, calciumMg: null, status: "verified", sourceName: "USDA FoodData Central", sourceId: "1", sourceUrl: null, accessedAt: "2026-06-01", preparation: null, notes: "" };
 }
 function member(overrides: Partial<FamilyMember> = {}): FamilyMember {
   return { id: "m1", name: "Test", allergies: [], preferences: [], ...overrides };

@@ -28,13 +28,12 @@ function appendHashSuffix(relKey: string): string {
   return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
 }
 
-export async function storagePut(
-  relKey: string,
+async function uploadAtKey(
+  key: string,
   data: Buffer | Uint8Array | string,
-  contentType = "application/octet-stream",
-): Promise<{ key: string; url: string }> {
+  contentType: string,
+): Promise<void> {
   const { forgeUrl, forgeKey } = getForgeConfig();
-  const key = appendHashSuffix(normalizeKey(relKey));
 
   // 1. Get presigned PUT URL from Forge
   const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
@@ -45,7 +44,7 @@ export async function storagePut(
   });
 
   if (!presignResp.ok) {
-    const msg = await presignResp.text().catch(() => presignResp.statusText);
+    const msg = (await presignResp.text().catch(() => presignResp.statusText)).slice(0, 300);
     throw new Error(`Storage presign failed (${presignResp.status}): ${msg}`);
   }
 
@@ -67,7 +66,29 @@ export async function storagePut(
   if (!uploadResp.ok) {
     throw new Error(`Storage upload to S3 failed (${uploadResp.status})`);
   }
+}
 
+export async function storagePut(
+  relKey: string,
+  data: Buffer | Uint8Array | string,
+  contentType = "application/octet-stream",
+): Promise<{ key: string; url: string }> {
+  const key = appendHashSuffix(normalizeKey(relKey));
+  await uploadAtKey(key, data, contentType);
+  return { key, url: `/manus-storage/${key}` };
+}
+
+/** Stores at the exact normalized key. Used for deterministic, content-addressed assets. */
+export async function storagePutExact(
+  relKey: string,
+  data: Buffer | Uint8Array | string,
+  contentType = "application/octet-stream",
+): Promise<{ key: string; url: string }> {
+  const key = normalizeKey(relKey);
+  if (!/^[A-Za-z0-9._/-]+$/.test(key) || key.includes("//") || key.includes("..") || !key.includes("/")) {
+    throw new Error("Invalid storage key");
+  }
+  await uploadAtKey(key, data, contentType);
   return { key, url: `/manus-storage/${key}` };
 }
 

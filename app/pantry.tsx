@@ -119,7 +119,7 @@ export default function PantryScreen() {
 const styles = StyleSheet.create({
   card: { gap: 9, backgroundColor: C.glassStrong, borderColor: C.outline },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  label: { color: C.muted, fontSize: 11, fontWeight: "600", marginTop: 3 },
+  label: { color: C.muted, fontSize: 12, fontWeight: "600", marginTop: 3 },
   input: { minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: C.glass, color: C.text, fontSize: 14, paddingHorizontal: 12 },
   twoCol: { flexDirection: "row", gap: 9 },
   flex: { flex: 1 },
@@ -127,5 +127,5 @@ const styles = StyleSheet.create({
   status: { fontSize: 12, fontWeight: "700" },
   entryCard: { gap: 6, backgroundColor: C.glass, borderColor: C.outline, marginBottom: 8 },
   entryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  entryText: { color: C.text, fontSize: 13, fontWeight: "600", lineHeight: 18, flex: 1 },
+  entryText: { color: C.text, fontSize: 14, fontWeight: "600", lineHeight: 18, flex: 1 },
 });

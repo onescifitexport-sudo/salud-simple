@@ -59,12 +59,12 @@ export async function searchUsdaProfiles(query: string): Promise<UsdaSearchResul
   const url = new URL(`${USDA_BASE}/foods/search`);
   url.searchParams.set("query", query);
   url.searchParams.set("pageSize", "5");
-  url.searchParams.set("api_key", ENV.usdaApiKey);
+  // S10: key in header, never in URL query.
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, { signal: controller.signal, headers: { "X-Api-Key": ENV.usdaApiKey } });
     if (!response.ok) return { available: false, profiles: [], matchedDescription: null };
     const data = (await response.json()) as UsdaSearchResponse;
     const hit = pickUsdaHit(data.foods ?? []);

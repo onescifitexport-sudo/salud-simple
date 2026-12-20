@@ -15,6 +15,13 @@
       "when": 1796955017546,
       "tag": "0001_sync_and_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797739168003,
+      "tag": "0002_s9_referential_integrity",
+      "breakpoints": true
     }
   ]
 }

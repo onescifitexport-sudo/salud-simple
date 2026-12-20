@@ -21,7 +21,7 @@ const unavailableProfile: NutrientProfile = {
   fatG: null,
   saturatedFatG: null,
   fiberG: null,
-  sodiumMg: null,
+  sodiumMg: null, potassiumMg: null, magnesiumMg: null, calciumMg: null,
   status: "unavailable",
   sourceName: null,
   sourceId: null,

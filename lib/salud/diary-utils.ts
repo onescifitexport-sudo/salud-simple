@@ -1,6 +1,7 @@
 import type { NutrientProfile } from "./data";
 import type { MealLogEntry, MealType, PantryItem } from "./model";
-import type { NutrientField } from "./nutrition";
+import { NUTRIENT_FIELD_NAMES, type NutrientField } from "./nutrition";
+import type { NutrientEvidence } from "./sources";
 
 /** A logged food with the nutrient profile snapshot chosen at log time. */
 export interface NewMealLogEntry {
@@ -37,7 +38,47 @@ function nullableInRange(value: unknown, min: number, max: number): number | nul
 const PROFILE_FIELDS: Array<[NutrientField, number]> = [
   ["energyKcal", 5000], ["proteinG", 1000], ["carbohydratesG", 1000], ["sugarsG", 1000],
   ["fatG", 1000], ["saturatedFatG", 1000], ["fiberG", 1000], ["sodiumMg", 100000],
+  // Fase 21.3.1: minerals in mg per declared basis (same sanity cap as sodium).
+  ["potassiumMg", 100000], ["magnesiumMg", 100000], ["calciumMg", 100000],
 ];
+
+const ORIGINS = ["official-source", "commercial-label", "user-entered", "estimated-conversion", "unavailable"] as const;
+const METHODS = ["measured", "derived", "converted", "transcribed", "estimated", "user-entered"] as const;
+const EVIDENCE_STATUSES = ["verified", "estimated", "unavailable"] as const;
+
+function normalizeEvidence(raw: unknown): NutrientEvidence | null {
+  if (!raw || typeof raw !== "object") return null;
+  const e = raw as Record<string, unknown>;
+  const sourceId = cleanText(e.sourceId, 120);
+  if (!sourceId) return null;
+  const origin = ORIGINS.find((value) => value === e.origin);
+  const method = METHODS.find((value) => value === e.method);
+  const status = EVIDENCE_STATUSES.find((value) => value === e.status);
+  if (!origin || !method || !status) return null;
+  return {
+    sourceId,
+    recordId: cleanText(e.recordId, 120) || null,
+    nutrientCode: cleanText(e.nutrientCode, 60) || null,
+    sourceName: cleanText(e.sourceName, 120) || null,
+    origin,
+    method,
+    accessedAt: cleanText(e.accessedAt, 40) || null,
+    sourceUpdatedAt: cleanText(e.sourceUpdatedAt, 40) || null,
+    status,
+    note: cleanText(e.note, 300) || null,
+  };
+}
+
+function normalizeEvidenceMap(raw: unknown): Partial<Record<NutrientField, NutrientEvidence>> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const source = raw as Record<string, unknown>;
+  const out: Partial<Record<NutrientField, NutrientEvidence>> = {};
+  for (const field of NUTRIENT_FIELD_NAMES) {
+    const evidence = normalizeEvidence(source[field]);
+    if (evidence) out[field] = evidence;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 function normalizeProfile(value: unknown): NutrientProfile | null {
   if (!value || typeof value !== "object") return null;
@@ -48,6 +89,7 @@ function normalizeProfile(value: unknown): NutrientProfile | null {
     servingSizeGrams: nullableInRange(raw.servingSizeGrams, 0, 5000),
     energyKcal: null, proteinG: null, carbohydratesG: null, sugarsG: null,
     fatG: null, saturatedFatG: null, fiberG: null, sodiumMg: null,
+    potassiumMg: null, magnesiumMg: null, calciumMg: null,
     status: raw.status === "verified" || raw.status === "estimated" ? raw.status : "unavailable",
     sourceName: cleanText(raw.sourceName, 120) || null,
     sourceId: cleanText(raw.sourceId, 120) || null,
@@ -62,6 +104,9 @@ function normalizeProfile(value: unknown): NutrientProfile | null {
         : undefined,
   };
   for (const [field, max] of PROFILE_FIELDS) profile[field] = nullableInRange(raw[field], 0, max);
+  // Fase 21.3.1: per-nutrient evidence is optional; historical profiles have none.
+  const evidence = normalizeEvidenceMap(raw.nutrientEvidence);
+  if (evidence) profile.nutrientEvidence = evidence;
   return profile;
 }
 

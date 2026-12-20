@@ -56,6 +56,12 @@ export default function ProfileScreen() {
   const syncSave = trpc.sync.save.useMutation();
   const logout = trpc.auth.logout.useMutation();
   const syncErase = trpc.sync.erase.useMutation();
+  const accountDelete = trpc.account.delete.useMutation();
+  const privacyConsent = trpc.privacy.recordConsent.useMutation();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const [showPrivacy, setShowPrivacy] = useState(false);
   const [confirmErase, setConfirmErase] = useState(false);
   const [knownSyncVersion, setKnownSyncVersion] = useState<number | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
@@ -342,7 +348,48 @@ export default function ProfileScreen() {
         {aiStatus.data ? <Text style={styles.helper}>{`${state.language === "es" ? "Gemini" : "Gemini"}: ${aiStatus.data.usage.model} · ${aiStatus.data.usage.requestsToday}/${aiStatus.data.usage.dailyLimit} ${state.language === "es" ? "solicitudes hoy" : "requests today"} · ${aiStatus.data.usage.tokensToday} tokens`}</Text> : null}
         <Button title={state.language === "es" ? "Volver a comprobar" : "Check again"} icon="refresh-outline" variant="secondary" onPress={() => void services.refetch()} />
         <Button title={t("clearData")} icon="trash-outline" variant="danger" onPress={() => setConfirmClear(true)} />
+        <Button title={es ? "Política de privacidad" : "Privacy policy"} icon="document-text-outline" variant="secondary" onPress={() => setShowPrivacy(true)} />
+        {me.data ? <Button title={es ? "Eliminar mi cuenta y todos mis datos" : "Delete my account and all my data"} icon="person-remove-outline" variant="danger" onPress={() => { setDeleteNotice(""); setConfirmDelete(true); }} /> : null}
+        {deleteNotice ? <Notice body={deleteNotice} tone="yellow" icon="information-circle-outline" /> : null}
       </View>
+
+      <GlassModal
+        visible={showPrivacy}
+        onClose={() => setShowPrivacy(false)}
+        title={es ? "Privacidad de tus datos" : "Your data privacy"}
+        footer={<Button title={es ? "Entendido" : "Got it"} onPress={async () => {
+          setShowPrivacy(false);
+          if (me.data) { await privacyConsent.mutateAsync({ purpose: "privacyPolicy", version: 1, granted: true }).catch(() => undefined); }
+        }} />}
+      >
+        <Text style={styles.modalBody}>{es
+          ? "Tus datos de salud, familia, alergias, diario y despensa se guardan en tu dispositivo. En teléfono se cifran con el almacén seguro del sistema; en la versión web quedan en el almacenamiento del navegador, que este proyecto no puede cifrar. Si activas la sincronización, se guardan en tu cuenta del servidor para restaurarlos en otro dispositivo. Solo se envían datos a servicios externos cuando usas esa función y diste tu consentimiento: el código de barras a Open Food Facts; nombre y restricciones (sin nombres reales) o una foto recortada de la etiqueta a Gemini; y los alimentos consultados a USDA. Nunca se envían tus datos para publicidad. Puedes borrar los datos locales con «Borrar datos» y la cuenta completa, incluida la copia del servidor, con «Eliminar mi cuenta». Esta es la versión 1 de la política; si cambia, se te pedirá aceptar la nueva versión."
+          : "Your health, family, allergy, diary and pantry data stay on your device. On phones they are encrypted with the system secure store; on web they remain in browser storage, which this project cannot encrypt. If you enable sync, they are stored in your server account to restore them on another device. Data reaches external services only when you use a feature and consent: the barcode to Open Food Facts; aliases and restrictions (no real names) or a cropped label photo to Gemini; queried foods to USDA. Your data is never sent for advertising. You can delete local data with Clear data and the whole account, including the server copy, with Delete my account. This is policy version 1; if it changes you will be asked to accept the new version."}</Text>
+      </GlassModal>
+
+      <GlassModal
+        visible={confirmDelete}
+        onClose={() => { setConfirmDelete(false); setDeleteText(""); }}
+        title={es ? "Eliminar cuenta" : "Delete account"}
+        footer={<><Button title={t("cancel")} variant="secondary" onPress={() => { setConfirmDelete(false); setDeleteText(""); }} style={styles.modalButton} /><Button title={es ? "Eliminar todo" : "Delete everything"} variant="danger" disabled={deleteText !== "ELIMINAR" || accountDelete.isPending} onPress={async () => {
+          try {
+            setConfirmDelete(false);
+            await accountDelete.mutateAsync({ confirmation: "ELIMINAR" });
+            await Auth.clearUserInfo();
+            await Auth.removeSessionToken();
+            await AsyncStorage.removeItem(SYNC_META_KEY).catch(() => undefined);
+            await resetLocalData();
+            await logout.mutateAsync().catch(() => undefined);
+            await utils.invalidate();
+            setDeleteNotice(es ? "Cuenta y datos eliminados de este dispositivo y del servidor." : "Account and data deleted from this device and the server.");
+          } catch {
+            setDeleteNotice(es ? "No se pudo eliminar la cuenta. Comprueba tu conexión e inténtalo de nuevo; no se borraron tus datos locales." : "Could not delete the account. Check your connection and try again; your local data was not erased.");
+          } finally { setDeleteText(""); }
+        }} style={styles.modalButton} /></>}
+      >
+        <Text style={styles.modalBody}>{es ? "Se borrarán tu cuenta, la copia sincronizada del servidor, tus consentimientos y todos los datos de este dispositivo. Esta acción no se puede deshacer. Escribe ELIMINAR para confirmar." : "Your account, synced server copy, consents and all data on this device will be erased. This cannot be undone. Type ELIMINAR to confirm."}</Text>
+        <TextInput value={deleteText} onChangeText={setDeleteText} placeholder="ELIMINAR" placeholderTextColor={C.muted} autoCapitalize="characters" style={styles.input} accessibilityLabel={es ? "Escribe ELIMINAR para confirmar" : "Type ELIMINAR to confirm"} />
+      </GlassModal>
 
       <GlassModal
         visible={confirmClear}
@@ -358,10 +405,10 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  profileCard: { gap: 8, backgroundColor: C.glassStrong, borderColor: C.outline }, label: { color: C.muted, fontSize: 11, fontWeight: "600", marginTop: 3 }, input: { minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: C.glass, color: C.text, fontSize: 14, paddingHorizontal: 12 },
+  profileCard: { gap: 8, backgroundColor: C.glassStrong, borderColor: C.outline }, label: { color: C.muted, fontSize: 12, fontWeight: "600", marginTop: 3 }, input: { minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: C.glass, color: C.text, fontSize: 14, paddingHorizontal: 12 },
   fieldBlock: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 }, stepper: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.surface2, borderRadius: 99, padding: 4 }, stepButton: { width: Touch.min, height: Touch.min, alignItems: "center", justifyContent: "center" }, stepValue: { minWidth: 20, textAlign: "center", color: C.text, fontWeight: "700", fontSize: 15 },
-  sectionBlock: { gap: 10 }, helper: { color: C.muted, fontSize: 11, lineHeight: 17, marginTop: -5 }, memberPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, memberChip: { minHeight: Touch.min }, innerCard: { gap: 10, backgroundColor: C.glass, borderColor: C.outline }, memberName: { color: C.text, fontWeight: "700", fontSize: 13 }, noAllergy: { color: C.muted, fontSize: 12, lineHeight: 18 }, chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.redTint, borderWidth: 1, borderColor: C.redBorder, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 7, minHeight: Touch.min }, allergyText: { color: C.text, fontSize: 11, fontWeight: "600" },
-  addAllergyRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyInput: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, backgroundColor: C.surface2, color: C.text, borderRadius: 13, paddingHorizontal: 11, fontSize: 13 }, smallAdd: { minHeight: Touch.min, paddingHorizontal: 11 }, preferenceChip: { alignSelf: "flex-start", minHeight: Touch.min }, languageRow: { flexDirection: "row", gap: 8 }, languageChip: { flex: 1, minHeight: Touch.min },
-  serviceCard: { gap: 10, paddingVertical: 14 }, serviceRow: { flexDirection: "row", alignItems: "center", gap: 10 }, serviceDot: { width: 10, height: 10, borderRadius: 5 }, serviceText: { flex: 1 }, serviceName: { color: C.text, fontSize: 13, fontWeight: "700" }, serviceState: { color: C.muted, fontSize: 11, fontWeight: "600" },
-  modalIcon: { width: 44, height: 44, borderRadius: 15, alignSelf: "center", backgroundColor: C.redTint, alignItems: "center", justifyContent: "center" }, modalBody: { color: C.textSecondary, fontSize: 13, lineHeight: 20, textAlign: "center" }, modalButton: { flex: 1, paddingHorizontal: 8 },
+  sectionBlock: { gap: 10 }, helper: { color: C.muted, fontSize: 12, lineHeight: 17, marginTop: -5 }, memberPicker: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, memberChip: { minHeight: Touch.min }, innerCard: { gap: 10, backgroundColor: C.glass, borderColor: C.outline }, memberName: { color: C.text, fontWeight: "700", fontSize: 14 }, noAllergy: { color: C.muted, fontSize: 12, lineHeight: 18 }, chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.redTint, borderWidth: 1, borderColor: C.redBorder, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 7, minHeight: Touch.min }, allergyText: { color: C.text, fontSize: 12, fontWeight: "600" },
+  addAllergyRow: { flexDirection: "row", flexWrap: "wrap", gap: 7 }, allergyInput: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, backgroundColor: C.surface2, color: C.text, borderRadius: 13, paddingHorizontal: 11, fontSize: 14 }, smallAdd: { minHeight: Touch.min, paddingHorizontal: 11 }, preferenceChip: { alignSelf: "flex-start", minHeight: Touch.min }, languageRow: { flexDirection: "row", gap: 8 }, languageChip: { flex: 1, minHeight: Touch.min },
+  serviceCard: { gap: 10, paddingVertical: 14 }, serviceRow: { flexDirection: "row", alignItems: "center", gap: 10 }, serviceDot: { width: 10, height: 10, borderRadius: 5 }, serviceText: { flex: 1 }, serviceName: { color: C.text, fontSize: 14, fontWeight: "700" }, serviceState: { color: C.muted, fontSize: 12, fontWeight: "600" },
+  modalIcon: { width: 44, height: 44, borderRadius: 15, alignSelf: "center", backgroundColor: C.redTint, alignItems: "center", justifyContent: "center" }, modalBody: { color: C.textSecondary, fontSize: 14, lineHeight: 20, textAlign: "center" }, modalButton: { flex: 1, paddingHorizontal: 8 },
 });

@@ -9,6 +9,7 @@ import { FOODS, FOOD_NUTRITION } from "@/lib/salud/data";
 import { dailyTotals, entryNutrients, goalProgress, isValidDateKey, MEAL_TYPES } from "@/lib/salud/diary-utils";
 import { isMeatName, memberIsVegetarian } from "@/lib/salud/family-utils";
 import { normalizeFoodName, todayKey, type MealType } from "@/lib/salud/model";
+import { essentialAminoAcidsForGrams, FOOD_AMINO_ACID_PROFILES } from "@/lib/salud/protein-profile";
 import { getFoodNutrition, getPrimaryProfile } from "@/lib/salud/nutrition";
 
 const MEAL_LABEL: Record<MealType, { es: string; en: string }> = {
@@ -48,6 +49,21 @@ export default function DiaryScreen() {
     () => (member && dateOk ? (state.mealLog ?? []).filter((e) => e.memberId === member.id && e.date === date) : []),
     [state.mealLog, member, date, dateOk],
   );
+  // Only entries with a sourced amino acid profile and a known weight contribute;
+  // the rest stay outside the sum and are reported as uncovered, never as zero.
+  const aminoDay = useMemo(() => {
+    let totalMg = 0;
+    let covered = 0;
+    let uncovered = 0;
+    for (const entry of dayEntries) {
+      const profile = entry.foodId ? FOOD_AMINO_ACID_PROFILES[entry.foodId] ?? null : null;
+      const mg = profile && entry.amountGrams !== null ? essentialAminoAcidsForGrams(profile, entry.amountGrams) : null;
+      if (mg === null) { uncovered += 1; continue; }
+      totalMg += mg;
+      covered += 1;
+    }
+    return { totalMg: covered > 0 ? Math.round(totalMg * 10) / 10 : null, covered, uncovered };
+  }, [dayEntries]);
   const foodResults = useMemo(() => {
     const query = normalizeFoodName(search);
     if (!query) return [];
@@ -110,6 +126,13 @@ export default function DiaryScreen() {
         </View>
         {energyProgress !== null ? <><Text style={styles.helper}>{es ? "Energía vs objetivo" : "Energy vs goal"}: {fmt(totals?.totals.energyKcal ?? null)} / {state.profile.calorieGoalKcal} kcal</Text><ProgressBar value={energyProgress} /></> : null}
         {proteinProgress !== null ? <><Text style={styles.helper}>{es ? "Proteína vs objetivo" : "Protein vs goal"}: {fmt(totals?.totals.proteinG ?? null)} / {state.profile.proteinGoalG} g</Text><ProgressBar value={proteinProgress} color={C.blue} /></> : null}
+        {dayEntries.length > 0 ? (
+          <Text style={styles.helper}>
+            {es ? "Aminoácidos esenciales (mg, solo alimentos con perfil USDA y gramos conocidos): " : "Essential amino acids (mg, only foods with a USDA profile and known grams): "}
+            {aminoDay.totalMg !== null ? `${aminoDay.totalMg} mg` : "N/D"}
+            {` · ${es ? "cobertura" : "coverage"} ${aminoDay.covered}/${aminoDay.covered + aminoDay.uncovered}`}
+          </Text>
+        ) : null}
         {totals && totals.count > 0 && (!totals.complete.energyKcal || !totals.complete.proteinG)
           ? <Text style={styles.helper}>{es ? "Hay alimentos sin datos verificados: esos nutrientes quedan N/D (el total es parcial)." : "Some foods have no verified data: those nutrients stay N/D (the total is partial)."}</Text> : null}
         <View style={styles.twoCol}>
@@ -177,7 +200,7 @@ export default function DiaryScreen() {
 const styles = StyleSheet.create({
   card: { gap: 9, backgroundColor: C.glassStrong, borderColor: C.outline },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  label: { color: C.muted, fontSize: 11, fontWeight: "600", marginTop: 3 },
+  label: { color: C.muted, fontSize: 12, fontWeight: "600", marginTop: 3 },
   input: { minHeight: Touch.min, borderWidth: 1, borderColor: C.outline, borderRadius: 13, backgroundColor: C.glass, color: C.text, fontSize: 14, paddingHorizontal: 12 },
   twoCol: { flexDirection: "row", gap: 9 },
   flex: { flex: 1 },
@@ -185,8 +208,8 @@ const styles = StyleSheet.create({
   statGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   stat: { width: "31%", minWidth: 92, backgroundColor: C.glass, borderWidth: 1, borderColor: C.outline, borderRadius: 14, padding: 10 },
   statValue: { color: C.text, fontSize: 17, fontWeight: "800" },
-  statLabel: { color: C.muted, fontSize: 10, fontWeight: "600", marginTop: 2 },
+  statLabel: { color: C.muted, fontSize: 12, fontWeight: "600", marginTop: 2 },
   entryCard: { gap: 4, backgroundColor: C.glass, borderColor: C.outline, marginBottom: 8 },
   entryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  entryText: { color: C.text, fontSize: 13, fontWeight: "600", lineHeight: 18, flex: 1 },
+  entryText: { color: C.text, fontSize: 14, fontWeight: "600", lineHeight: 18, flex: 1 },
 });

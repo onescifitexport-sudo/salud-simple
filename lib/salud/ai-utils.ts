@@ -22,6 +22,21 @@ export interface AiFamilyMember {
   restrictions?: string[];
 }
 
+
+/**
+ * P3: only the constraints needed for the task leave the server toward the
+ * model. Names are replaced by stable aliases; allergy/restriction lists are
+ * deduplicated, trimmed and capped so the prompt carries no extra identifiers.
+ */
+export function minimizeAiMembers<T extends AiFamilyMember>(members: T[]): AiFamilyMember[] {
+  return members.slice(0, 12).map((member, index) => ({
+    name: `Persona ${index + 1}`,
+    allergies: Array.from(new Set((member.allergies ?? []).map((a) => sanitizeAiText(a, 60)).filter((a): a is string => Boolean(a)))).slice(0, 30),
+    isVegetarian: member.isVegetarian === true,
+    restrictions: Array.from(new Set((member.restrictions ?? []).map((r) => sanitizeAiText(r, 60)).filter((r): r is string => Boolean(r)))).slice(0, 20),
+  }));
+}
+
 export interface AiMealCandidate {
   id: string;
   title: string;

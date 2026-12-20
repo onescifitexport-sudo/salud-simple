@@ -1,5 +1,6 @@
 import type { NutrientField } from "./nutrition";
 import type { NutrientProfile } from "./data";
+import type { NutrientEvidence } from "./sources";
 
 /**
  * Pure mapper for USDA FoodData Central payloads.
@@ -45,6 +46,10 @@ const BY_ID: Record<number, NutrientField> = {
   1258: "saturatedFatG",
   1079: "fiberG",
   1093: "sodiumMg",
+  // Fase 21.3.1: minerals (mg).
+  1092: "potassiumMg",
+  1090: "magnesiumMg",
+  1087: "calciumMg",
 };
 
 /** Legacy nutrient numbers (USDA SR) alongside RDA ids above. */
@@ -57,6 +62,9 @@ const BY_NUMBER: Record<string, NutrientField> = {
   "606": "saturatedFatG",
   "291": "fiberG",
   "307": "sodiumMg",
+  "306": "potassiumMg",
+  "304": "magnesiumMg",
+  "301": "calciumMg",
 };
 
 const BY_NAME: Array<[RegExp, NutrientField]> = [
@@ -68,6 +76,9 @@ const BY_NAME: Array<[RegExp, NutrientField]> = [
   [/^fatty acids, total saturated/i, "saturatedFatG"],
   [/^fiber/i, "fiberG"],
   [/^sodium/i, "sodiumMg"],
+  [/^potassium/i, "potassiumMg"],
+  [/^magnesium/i, "magnesiumMg"],
+  [/^calcium/i, "calciumMg"],
 ];
 
 /**
@@ -87,11 +98,16 @@ function cleanValue(value: number | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-function extractNutrients(food: UsdaFood): Record<NutrientField, number | null> {
-  const out: Record<NutrientField, number | null> = {
+function extractNutrients(food: UsdaFood): {
+  values: Record<NutrientField, number | null>;
+  codes: Partial<Record<NutrientField, string>>;
+} {
+  const values: Record<NutrientField, number | null> = {
     energyKcal: null, proteinG: null, carbohydratesG: null, sugarsG: null,
     fatG: null, saturatedFatG: null, fiberG: null, sodiumMg: null,
+    potassiumMg: null, magnesiumMg: null, calciumMg: null,
   };
+  const codes: Partial<Record<NutrientField, string>> = {};
   for (const nutrient of food.foodNutrients ?? []) {
     const value = cleanValue(nutrient.value);
     if (value === null) continue;
@@ -101,9 +117,16 @@ function extractNutrients(food: UsdaFood): Record<NutrientField, number | null> 
       (nutrient.nutrientId !== undefined ? BY_ID[nutrient.nutrientId] : undefined) ??
       (nutrient.nutrientNumber ? BY_NUMBER[nutrient.nutrientNumber] : undefined) ??
       BY_NAME.find(([pattern]) => pattern.test(nutrient.nutrientName ?? nutrient.name ?? ""))?.[1];
-    if (field && out[field] === null) out[field] = value;
+    if (field && values[field] === null) {
+      values[field] = value;
+      // Original USDA nutrient id/number kept for individual traceability.
+      codes[field] =
+        nutrient.nutrientId !== undefined
+          ? String(nutrient.nutrientId)
+          : nutrient.nutrientNumber ?? (nutrient.nutrientName ?? nutrient.name ?? "");
+    }
   }
-  return out;
+  return { values, codes };
 }
 
 export function usdaFoodToProfiles(
@@ -112,13 +135,33 @@ export function usdaFoodToProfiles(
   preparation: string | null = null,
 ): NutrientProfile[] {
   if (!food.fdcId) return [];
-  const values = extractNutrients(food);
+  const { values, codes } = extractNutrients(food);
   const hasAny = Object.values(values).some((value) => value !== null);
   if (!hasAny) return [];
+
+  const evidenceFor = (method: NutrientEvidence["method"]): Partial<Record<NutrientField, NutrientEvidence>> => {
+    const out: Partial<Record<NutrientField, NutrientEvidence>> = {};
+    for (const field of Object.keys(values) as NutrientField[]) {
+      if (values[field] === null) continue;
+      out[field] = {
+        sourceId: "usda-fdc",
+        recordId: String(food.fdcId),
+        nutrientCode: codes[field] ?? null,
+        sourceName: "USDA FoodData Central",
+        origin: "official-source",
+        method,
+        accessedAt,
+        sourceUpdatedAt: null,
+        status: "verified",
+      };
+    }
+    return out;
+  };
 
   const base = {
     servingSizeGrams: null,
     ...values,
+    nutrientEvidence: evidenceFor("measured"),
     status: "verified" as const,
     sourceName: "USDA FoodData Central",
     sourceId: String(food.fdcId),
@@ -149,6 +192,10 @@ export function usdaFoodToProfiles(
       saturatedFatG: scale(values.saturatedFatG),
       fiberG: scale(values.fiberG),
       sodiumMg: scale(values.sodiumMg),
+      potassiumMg: scale(values.potassiumMg),
+      magnesiumMg: scale(values.magnesiumMg),
+      calciumMg: scale(values.calciumMg),
+      nutrientEvidence: evidenceFor("derived"),
       notes: `Derived from USDA per-100g values for one declared portion (${portion.portionDescription ?? `${portion.gramWeight} g`}).`,
     });
   }

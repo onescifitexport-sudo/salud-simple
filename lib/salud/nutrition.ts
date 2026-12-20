@@ -1,4 +1,5 @@
 import type { FoodNutritionRecord, NutrientProfile } from "./data";
+import type { NutrientEvidence, NutrientOrigin } from "./sources";
 
 export type NutrientField =
   | "energyKcal"
@@ -8,7 +9,10 @@ export type NutrientField =
   | "fatG"
   | "saturatedFatG"
   | "fiberG"
-  | "sodiumMg";
+  | "sodiumMg"
+  | "potassiumMg"
+  | "magnesiumMg"
+  | "calciumMg";
 
 export interface NutrientFieldSpec {
   field: NutrientField;
@@ -25,7 +29,71 @@ export const NUTRIENT_FIELDS: NutrientFieldSpec[] = [
   { field: "saturatedFatG", unit: "g" },
   { field: "fiberG", unit: "g" },
   { field: "sodiumMg", unit: "mg" },
+  { field: "potassiumMg", unit: "mg" },
+  { field: "magnesiumMg", unit: "mg" },
+  { field: "calciumMg", unit: "mg" },
 ];
+
+export const NUTRIENT_FIELD_NAMES: NutrientField[] = NUTRIENT_FIELDS.map(({ field }) => field);
+
+/**
+ * Fase 21.3.1: individual evidence for one nutrient. When the profile carries
+ * nutrientEvidence[field] it wins; otherwise the profile-level source, date,
+ * status and origin are inherited (this keeps historical 8-nutrient profiles
+ * valid and traceable). Returns null when the field has no value at all.
+ */
+export function evidenceForField(
+  profile: NutrientProfile | null | undefined,
+  field: NutrientField,
+): NutrientEvidence | null {
+  if (!profile) return null;
+  const value = profile[field];
+  if (value === null || value === undefined) return null;
+  const explicit = profile.nutrientEvidence?.[field];
+  if (explicit) return explicit;
+  const origin: NutrientOrigin = profileOrigin(profile);
+  return {
+    sourceId: profile.sourceId ?? profile.sourceName ?? "unknown",
+    recordId: profile.sourceId,
+    sourceName: profile.sourceName,
+    origin,
+    method: methodFromProfile(profile, field, origin),
+    accessedAt: profile.accessedAt,
+    sourceUpdatedAt: null,
+    status: profile.status,
+  };
+}
+
+/** Origin for a field with a value: explicit evidence first, then the profile rule. */
+export function fieldOrigin(profile: NutrientProfile | null | undefined, field: NutrientField): NutrientOrigin {
+  if (!profile) return "unavailable";
+  const value = profile[field];
+  if (value === null || value === undefined) return "unavailable";
+  return profile.nutrientEvidence?.[field]?.origin ?? profileOrigin(profile);
+}
+
+// Avoids a circular import at module load: sources.ts does not import nutrition values.
+function profileOrigin(profile: NutrientProfile): NutrientOrigin {
+  if (profile.origin) return profile.origin;
+  const source = (profile.sourceName ?? "").toLowerCase();
+  if (/usuario|user-entered|ingresado/.test(source)) return "user-entered";
+  if (/open food facts|etiqueta|label/.test(source)) return "commercial-label";
+  if (profile.status === "estimated") return "estimated-conversion";
+  if (profile.status === "verified" && profile.sourceName) return "official-source";
+  return "unavailable";
+}
+
+function methodFromProfile(profile: NutrientProfile, field: NutrientField, origin: NutrientOrigin): NutrientEvidence["method"] {
+  if (profile.status === "estimated") return "estimated";
+  if (origin === "commercial-label") return "transcribed";
+  if (origin === "user-entered") return "user-entered";
+  // The USDA per-serving profile is arithmetically derived from the 100 g one.
+  if (profile.basis === "serving" && /^derived from/i.test(profile.notes)) return "derived";
+  // Energy from kJ or sodium from g inside an imported profile is a conversion.
+  if (origin === "estimated-conversion") return "converted";
+  void field;
+  return "measured";
+}
 
 export function getFoodNutrition(
   records: Record<string, FoodNutritionRecord>,

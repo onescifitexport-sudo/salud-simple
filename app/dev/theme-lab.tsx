@@ -16,9 +16,9 @@ function ColorSwatch({ name, value }: { name: PaletteName; value: string }) {
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 14, borderWidth: 1, borderColor: C.outline, backgroundColor: C.glass, paddingHorizontal: 12, paddingVertical: 9 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ height: 24, width: 24, borderRadius: 12, borderWidth: 1, borderColor: C.outline2, backgroundColor: value }} />
-        <Text style={{ fontSize: 13, fontWeight: "600", color: C.text }}>{name}</Text>
+        <Text style={{ fontSize: 14, fontWeight: "600", color: C.text }}>{name}</Text>
       </View>
-      <Text style={{ fontSize: 11, fontFamily: "monospace", color: C.muted }}>{value}</Text>
+      <Text style={{ fontSize: 12, fontFamily: "monospace", color: C.muted }}>{value}</Text>
     </View>
   );
 }
@@ -58,7 +58,7 @@ export default function ThemeLabScreen() {
       <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
         <View style={{ gap: 16, paddingBottom: 32 }}>
           <Text style={{ fontSize: 26, fontWeight: "700", color: C.text, letterSpacing: -0.6 }}>Theme Lab — Obsidian Glass</Text>
-          <Text style={{ fontSize: 13, color: C.textSecondary }}>Fase 21.1: Obsidian Glass + Apple Crystal + Lime Neon. Tokens desde theme.config.js (única fuente de verdad). Claro y oscuro comparten la paleta obsidian.</Text>
+          <Text style={{ fontSize: 14, color: C.textSecondary }}>Fase 21.1: Obsidian Glass + Apple Crystal + Lime Neon. Tokens desde theme.config.js (única fuente de verdad). Claro y oscuro comparten la paleta obsidian.</Text>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
             <StatusPill label="Normal" tone="lime" icon="checkmark-circle" />
             <StatusPill label="Activo" tone="blue" icon="flash" />

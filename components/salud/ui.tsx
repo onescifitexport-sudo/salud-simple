@@ -26,11 +26,21 @@ const webGlass: ViewStyle =
   Platform.OS === "web"
     ? ({ backdropFilter: CrystalBlur.web, WebkitBackdropFilter: CrystalBlur.web } as unknown as ViewStyle)
     : {};
+const webGlassDeep: ViewStyle =
+  Platform.OS === "web"
+    ? ({ backdropFilter: CrystalBlur.webDeep, WebkitBackdropFilter: CrystalBlur.webDeep } as unknown as ViewStyle)
+    : {};
 
 export function Page({ children, scroll = true, contentStyle, style }: React.PropsWithChildren<{ scroll?: boolean; contentStyle?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }>) {
   return (
     <SafeAreaView style={[styles.safeArea, style]} edges={["top", "left", "right"]}>
-      <View pointerEvents="none" style={styles.ambientGlow} />
+      <View pointerEvents="none" style={styles.ambientLayer}>
+        <View style={styles.ambientBase} />
+        <View style={styles.ambientGlow} />
+        <View style={styles.ambientAqua} />
+        <View style={styles.ambientViolet} />
+        <View style={styles.ambientSheen} />
+      </View>
       {scroll ? (
         <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, contentStyle]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {children}
@@ -88,11 +98,17 @@ export function SectionTitle({ title, action }: { title: string; action?: React.
   return <View style={styles.sectionRow}><Text style={styles.sectionTitle} accessibilityRole="header">{title}</Text>{action}</View>;
 }
 
-/** Card Obsidian Glass. `variant` opcional: glass (por defecto), solid (#11141B) o accent (cristal Lime). */
-export function Card({ children, style, onPress, variant = "glass", accessibilityLabel }: React.PropsWithChildren<{ style?: StyleProp<ViewStyle>; onPress?: () => void; variant?: "glass" | "solid" | "accent"; accessibilityLabel?: string }>) {
+/** Card Apple Liquid Glass. `variant`: glass (por defecto), liquid (más profunda), solid (#11141B) o accent (cristal Lime). */
+export function Card({ children, style, onPress, variant = "glass", accessibilityLabel }: React.PropsWithChildren<{ style?: StyleProp<ViewStyle>; onPress?: () => void; variant?: "glass" | "liquid" | "solid" | "accent"; accessibilityLabel?: string }>) {
   const reduceMotion = useReducedMotion();
-  const surfaceStyle = variant === "solid" ? styles.cardSolid : variant === "accent" ? styles.cardAccent : styles.cardGlass;
-  const content = <View style={[styles.card, surfaceStyle, variant !== "solid" && webGlass, style]}>{children}</View>;
+  const surfaceStyle = variant === "solid" ? styles.cardSolid : variant === "accent" ? styles.cardAccent : variant === "liquid" ? styles.cardLiquid : styles.cardGlass;
+  const glassStyle = variant === "liquid" ? webGlassDeep : variant !== "solid" ? webGlass : null;
+  const content = (
+    <View style={[styles.card, surfaceStyle, glassStyle, style]}>
+      {variant !== "solid" ? <View pointerEvents="none" style={styles.cardSheen} /> : null}
+      {children}
+    </View>
+  );
   if (!onPress) return content;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [pressed && styles.pressedDim, pressed && !reduceMotion && styles.pressedScale]}>
@@ -230,11 +246,17 @@ export const SPACING = 4;
 export const TRANSITION_MS = Motion.base;
 
 const styles = StyleSheet.create({
-  // overflow: "hidden" recorta el halo decorativo (right:-110) para que no
-  // ensanche el documento y provoque scroll horizontal en móvil/web.
+  // overflow: "hidden" recorta la capa ambiental para que no ensanche el
+  // documento y provoque scroll horizontal en móvil/web.
   safeArea: { flex: 1, backgroundColor: C.black, overflow: "hidden" },
-  // Halo Lime muy tenue: profundidad sobre obsidian sin gradientes ni blur nativo.
-  ambientGlow: { position: "absolute", top: -140, right: -110, width: 320, height: 320, borderRadius: 160, backgroundColor: C.greenTintSoft },
+  // Apple Liquid Glass: fondo con variación (obsidian + halos lima/aqua/violeta)
+  // y una banda de luz superior. Sin gradientes ni blur nativo: sólo capas.
+  ambientLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden" },
+  ambientBase: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.black },
+  ambientGlow: { position: "absolute", top: -140, right: -110, width: 340, height: 340, borderRadius: 170, backgroundColor: C.liquidLime },
+  ambientAqua: { position: "absolute", top: 260, left: -150, width: 320, height: 320, borderRadius: 160, backgroundColor: C.liquidAqua },
+  ambientViolet: { position: "absolute", bottom: -120, right: -80, width: 300, height: 300, borderRadius: 150, backgroundColor: C.liquidViolet },
+  ambientSheen: { position: "absolute", top: 0, left: 0, right: 0, height: 190, backgroundColor: C.glassSheen },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36, gap: 20, width: "100%", maxWidth: 760, alignSelf: "center" },
   flex: { flex: 1 },
@@ -247,10 +269,10 @@ const styles = StyleSheet.create({
   languageSwitch: { flexDirection: "row", backgroundColor: C.glass, borderRadius: Radius.pill, padding: 3, borderWidth: 1, borderColor: C.outline, borderTopColor: C.specularSoft },
   languageOption: { borderRadius: Radius.pill, minWidth: Touch.min, minHeight: Touch.min, alignItems: "center", justifyContent: "center", paddingHorizontal: 10, paddingVertical: 6 },
   languageSelected: { backgroundColor: C.greenTint, borderWidth: 1, borderColor: C.greenBorder },
-  languageText: { color: C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.5 },
+  languageText: { color: C.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 },
   languageTextSelected: { color: C.green },
 
-  eyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.4 },
+  eyebrow: { fontSize: 12, fontWeight: "700", letterSpacing: 1.4 },
   pageTitleBlock: { gap: 7 },
   pageTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   pageTitle: { color: C.text, fontSize: 28, lineHeight: 34, fontWeight: "700", letterSpacing: -0.7, flexShrink: 1 },
@@ -258,8 +280,10 @@ const styles = StyleSheet.create({
   sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   sectionTitle: { color: C.text, fontSize: 17, lineHeight: 23, fontWeight: "600", letterSpacing: -0.2 },
 
-  card: { borderRadius: Radius.xl, padding: 16, borderWidth: 1, gap: 12, boxShadow: CrystalShadow.card, elevation: 6 },
-  cardGlass: { backgroundColor: C.glass, borderColor: C.outline, borderTopColor: C.specular },
+  card: { position: "relative", borderRadius: Radius.xl, padding: 16, borderWidth: 1, gap: 12, boxShadow: CrystalShadow.card, elevation: 6 },
+  cardGlass: { backgroundColor: C.glass, borderColor: C.outline2, borderTopColor: C.glassEdge },
+  cardLiquid: { backgroundColor: C.glassStrong, borderColor: C.outline2, borderTopColor: C.glassEdge, boxShadow: CrystalShadow.liquidCard, elevation: 9, padding: 18 },
+  cardSheen: { position: "absolute", top: 0, left: 18, right: 18, height: 1, backgroundColor: C.glassSheenStrong, borderRadius: Radius.pill },
   cardSolid: { backgroundColor: C.surface, borderColor: C.outline, borderTopColor: C.specularSoft },
   cardAccent: { backgroundColor: C.greenTintSoft, borderColor: C.greenBorder, borderTopColor: C.specular },
 
@@ -280,7 +304,7 @@ const styles = StyleSheet.create({
   noticeBody: { color: C.textSecondary, fontSize: 12, lineHeight: 18, flexShrink: 1 },
 
   statusPill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: Radius.pill, borderWidth: 1 },
-  statusPillText: { fontSize: 10, fontWeight: "700", letterSpacing: 0.3 },
+  statusPillText: { fontSize: 12, fontWeight: "700", letterSpacing: 0.3 },
 
   stateCard: { alignItems: "center", gap: 8, padding: 18, borderRadius: Radius.lg, borderWidth: 1 },
   stateTitle: { color: C.text, fontSize: 14, fontWeight: "700", textAlign: "center" },

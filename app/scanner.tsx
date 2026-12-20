@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -22,6 +23,7 @@ export default function ScannerScreen() {
   const { state, t, addToList, upsertPantryItem } = useSalud();
   const labelConsent = hasAiConsent(state.profile, "labelReading");
   const analyzeLabel = trpc.ai.analyzeLabel.useMutation();
+  const recordOffAck = trpc.privacy.recordConsent.useMutation();
   const [labelBusy, setLabelBusy] = useState(false);
   const [labelResult, setLabelResult] = useState<{ verdict: string; summary: string; declaredAllergens: string[] } | null>(null);
   const requestLabelAnalysis = async (input: { text?: string; imageBase64?: string }) => {
@@ -60,14 +62,30 @@ export default function ScannerScreen() {
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const cameraRef = useRef<CameraView | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState(false);
+  const [offAcknowledged, setOffAcknowledged] = useState(false);
   // Label photo -> Gemini vision. The photo goes only to our server, only
   // with the labelReading consent; the verdict is still computed server-side.
   const analyzeLabelPhoto = async () => {
     if (!labelConsent || photoBusy || !cameraRef.current) return;
     setPhotoBusy(true);
     try {
-      const shot = await cameraRef.current.takePictureAsync({ base64: true, quality: 0.5 });
-      if (shot?.base64) await requestLabelAnalysis({ imageBase64: shot.base64 });
+      // P4: only a centered crop of the label is sent, downscaled to 1024 px.
+      // The rest of the camera frame (people, kitchen, documents) is discarded.
+      const shot = await cameraRef.current.takePictureAsync({ base64: false, quality: 0.7 });
+      if (shot?.uri) {
+        const width = Math.round(shot.width * 0.8);
+        const height = Math.round(shot.height * 0.6);
+        const cropped = await manipulateAsync(
+          shot.uri,
+          [
+            { crop: { originX: Math.round((shot.width - width) / 2), originY: Math.round((shot.height - height) / 2), width, height } },
+            { resize: { width: Math.min(1024, width) } },
+          ],
+          { compress: 0.6, format: SaveFormat.JPEG, base64: true },
+        );
+        if (cropped.base64) await requestLabelAnalysis({ imageBase64: cropped.base64 });
+      }
     } catch {
       setLabelResult({ verdict: "unknown", summary: "", declaredAllergens: [] });
     } finally {
@@ -76,6 +94,7 @@ export default function ScannerScreen() {
   };
 
   const lookup = async (rawCode: string) => {
+    if (!offAcknowledged) return false;
     const code = rawCode.replace(/\D/g, "");
     if (!isValidBarcode(code)) { setError("invalid"); setProduct(null); return false; }
     setLoading(true); setError(null); setAdded(false); setBlockedMessage("");
@@ -147,12 +166,25 @@ export default function ScannerScreen() {
       <BrandHeader onBack={() => router.back()} />
       <PageTitle title={t("scanner")} eyebrow={es ? "Cámara + código de barras" : "Camera + barcode"} subtitle={es ? "Escanea un producto y revisa su información y compatibilidad familiar antes de comprarlo." : "Scan a product and review its information and family compatibility before buying."} />
 
-      {scanning && permission?.granted ? (
+      {!offAcknowledged ? (
+        <Card>
+          <Notice body={es ? "Antes de consultar: al buscar un código, Salud Simple envía el código de barras a Open Food Facts (openfoodfacts.org), un servicio externo. No se envía tu perfil, alergias, diario ni datos de tu familia. El resultado se muestra solo si el servicio responde." : "Before you look up a barcode, Salud Simple sends only the barcode to Open Food Facts (openfoodfacts.org), an external service. Your profile, allergies, diary and family data are not sent. Results are shown only if the service answers."} tone="blue" icon="information-circle-outline" />
+          <Button title={es ? "Entendido, continuar" : "Got it, continue"} icon="checkmark-outline" onPress={() => { setOffAcknowledged(true); void recordOffAck.mutateAsync({ purpose: "offLookup", version: 1, granted: true }).catch(() => undefined); }} />
+        </Card>
+      ) : null}
+      {offAcknowledged && scanning && permission?.granted ? (
         <View style={styles.cameraBox}>
           <CameraView ref={cameraRef} style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128"] }} onBarcodeScanned={onBarcodeScanned} />
           <Text style={styles.cameraHint}>{es ? "Apunta al código de barras del producto" : "Point at the product barcode"}</Text>
           <Button title={es ? "Detener escáner" : "Stop scanner"} icon="stop-outline" variant="secondary" onPress={() => setScanning(false)} />
-          {labelConsent ? <Button title={photoBusy ? (es ? "Analizando foto…" : "Analyzing photo…") : (es ? "Foto de la etiqueta (IA)" : "Label photo (AI)")} icon="camera-outline" variant="secondary" onPress={() => void analyzeLabelPhoto()} /> : null}
+          {labelConsent && !photoNotice ? <Button title={es ? "Foto de la etiqueta (IA)" : "Label photo (AI)"} icon="camera-outline" variant="secondary" onPress={() => setPhotoNotice(true)} /> : null}
+          {labelConsent && photoNotice ? (
+            <View>
+              <Notice body={es ? "Aviso: para leer la etiqueta se recorta solo la zona central de la foto, se reduce a 1024 px y se envía a la IA. Lo que quede fuera del recorte no se envía. Evita enfocar personas u otros documentos." : "Notice: to read the label, only the center of the photo is cropped, resized to 1024 px and sent to AI. Anything outside the crop is not sent. Avoid framing people or other documents."} tone="yellow" icon="camera-outline" />
+              <Button title={photoBusy ? (es ? "Analizando foto…" : "Analyzing photo…") : (es ? "Aceptar y tomar foto" : "Accept and take photo")} icon="camera-outline" variant="secondary" onPress={() => { setPhotoNotice(false); void analyzeLabelPhoto(); }} />
+              <Button title={es ? "Cancelar" : "Cancel"} variant="ghost" onPress={() => setPhotoNotice(false)} />
+            </View>
+          ) : null}
         </View>
       ) : (
         <View style={styles.scanFrame}>
@@ -219,7 +251,7 @@ export default function ScannerScreen() {
           {localMatch && localProfile ? (
             <>
               <Text style={styles.label}>{es ? `Nutrición prioritaria del catálogo (${localMatch.title})` : `Priority catalog nutrition (${localMatch.title})`}</Text>
-              <NutrientProfileView profile={localProfile} language={state.language} />
+              <NutrientProfileView profile={localProfile} language={state.language} foodId={localMatch.id} />
             </>
           ) : null}
           <Text style={styles.provenance}>
@@ -259,13 +291,13 @@ const styles = StyleSheet.create({
   photo: { width: 52, height: 52, borderRadius: 14, backgroundColor: C.surface2 },
   yogurtIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.surface2, alignItems: "center", justifyContent: "center" },
   resultTitle: { color: C.text, fontSize: 14, fontWeight: "700" },
-  resultSubtitle: { color: C.yellow, fontSize: 10, marginTop: 3 },
+  resultSubtitle: { color: C.yellow, fontSize: 12, marginTop: 3 },
   label: { color: C.text, fontSize: 12, fontWeight: "700", marginTop: 4 },
   resultBody: { color: C.muted, fontSize: 12, lineHeight: 18 },
-  provenance: { color: C.muted, fontSize: 10, lineHeight: 15 },
+  provenance: { color: C.muted, fontSize: 12, lineHeight: 15 },
   blockedText: { color: C.red, fontSize: 12, fontWeight: "700", textAlign: "center" },
   detailLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 4 },
   detailLinkText: { color: C.green, fontSize: 12, fontWeight: "700" },
   safetyCard: { flexDirection: "row", alignItems: "flex-start", gap: 10, padding: 14 },
-  safetyText: { flex: 1, color: C.muted, fontSize: 11, lineHeight: 17 },
+  safetyText: { flex: 1, color: C.muted, fontSize: 12, lineHeight: 17 },
 });

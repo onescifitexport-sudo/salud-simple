@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   intro: { color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 6 },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
   fieldGroup: { gap: 8 },
-  label: { color: C.text, fontSize: 13, fontWeight: "700" },
+  label: { color: C.text, fontSize: 14, fontWeight: "700" },
   input: {
     backgroundColor: `${C.green}10`,
     borderColor: `${C.green}30`,
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   placeCard: { gap: 10 },
   placeHead: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
   placeName: { color: C.text, fontSize: 16, fontWeight: "800" },
-  placeMeta: { color: C.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  placeMeta: { color: C.muted, fontSize: 14, lineHeight: 18, marginTop: 2 },
   stockNote: { color: C.muted, fontSize: 12, lineHeight: 17 },
   placeActions: { gap: 8 },
 });

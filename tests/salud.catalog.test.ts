@@ -11,7 +11,7 @@ const food = (overrides: Partial<FoodCard> = {}): FoodCard => ({
 
 const profile = (overrides: Partial<NutrientProfile> = {}): NutrientProfile => ({
   basis: "100g", servingSizeGrams: null, energyKcal: 114, proteinG: 9, carbohydratesG: 20,
-  sugarsG: null, fatG: 0, saturatedFatG: null, fiberG: 8, sodiumMg: 6,
+  sugarsG: null, fatG: 0, saturatedFatG: null, fiberG: 8, sodiumMg: 6, potassiumMg: null, magnesiumMg: null, calciumMg: null,
   status: "verified", sourceName: "USDA FoodData Central", sourceId: "172421",
   sourceUrl: "https://fdc.nal.usda.gov/", accessedAt: "2026-06-01", preparation: null, notes: "",
   ...overrides,

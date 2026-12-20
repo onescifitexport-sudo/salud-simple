@@ -1,3 +1,8 @@
+import { AI_CONSENT_KEYS, type AiConsentKey } from "../../shared/ai-consents";
+
+export { AI_CONSENT_KEYS };
+export type { AiConsentKey };
+
 export type Language = "es" | "en";
 export type PortionScale = 1 | 2 | 4;
 export type GroceryCategory = "produce" | "proteins" | "dairy" | "staples" | "other";
@@ -133,12 +138,6 @@ export function normalizeCountryCode(value: string | undefined | null): string {
 export function normalizeUnits(value: string | undefined | null): "metric" | "imperial" {
   return value === "imperial" ? "imperial" : "metric";
 }
-
-export type AiConsentKey = "assistant" | "labelReading" | "menuSuggestions" | "shoppingOptimization" | "wellbeingAnalysis";
-
-export const AI_CONSENT_KEYS: AiConsentKey[] = [
-  "assistant", "labelReading", "menuSuggestions", "shoppingOptimization", "wellbeingAnalysis",
-];
 
 export const DEFAULT_AI_CONSENTS: Record<AiConsentKey, boolean> = {
   assistant: false, labelReading: false, menuSuggestions: false,

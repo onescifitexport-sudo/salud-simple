@@ -49,6 +49,7 @@ export type GetProfileForFood = (foodId: string) => NutrientProfile | null;
 
 const NUTRIENT_FIELDS: NutrientField[] = [
   "energyKcal", "proteinG", "carbohydratesG", "sugarsG", "fatG", "saturatedFatG", "fiberG", "sodiumMg",
+  "potassiumMg", "magnesiumMg", "calciumMg",
 ];
 
 /** Restriction keyword -> what it excludes, by ingredient-name tokens. */
